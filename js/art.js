@@ -63,13 +63,14 @@
         const k = COLORS[p.color] ? p.color : 'red', l = v.level || 0;
         return (
           (l > 0.02 ? `<circle cx="32" cy="30" r="34" fill="url(#sbGlow-${k})" opacity="${l.toFixed(2)}"/>` : '') +
-          metal('M27 56V63L20 72V92') + metal('M37 56V63L44 72V92') +
+          metal('M27 56V63L20 72V92') + metal('M37 56V63L44 72V91') +
           `<ellipse cx="33" cy="58" rx="17" ry="3.5" fill="#000" opacity=".25"/>` +
           `<path d="M19 53V22a13 13 0 0 1 26 0v31z" fill="url(#sbLens-${k})" opacity=".93"/>` +
           `<path d="M24 53V37h5v-5h-3zM34 53V29l6-3v27z" fill="#000" opacity=".2"/>` +
           (l > 0.02 ? `<ellipse cx="32" cy="31" rx="9" ry="12" fill="#fff" opacity="${(0.8 * l).toFixed(2)}"/>` : '') +
           `<path d="M23.500 42V23a8.500 8.500 0 0 1 3.500-6.500" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity=".6"/>` +
-          `<rect x="16" y="51" width="32" height="6.500" rx="2" fill="url(#sbLens-${k})"/><rect x="16" y="54.500" width="32" height="3" rx="1.5" fill="#000" opacity=".2"/>`
+          // the flange has a flat edge on the – side, as on a real LED
+          `<path d="M18 51h27.500v6.500H18a2 2 0 0 1-2-2v-2.500a2 2 0 0 1 2-2z" fill="url(#sbLens-${k})"/><rect x="16" y="54.500" width="29.500" height="3" fill="#000" opacity=".2"/>`
         );
       },
     },

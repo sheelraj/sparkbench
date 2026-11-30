@@ -40,7 +40,8 @@
   SB.PARTS = {
     led: {
       name: (p) => p.color[0].toUpperCase() + p.color.slice(1) + ' LED', w: 64, h: 92,
-      terms: [{ id: 'a', label: '+', x: 20, dx: -9 }, { id: 'k', label: '–', x: 44, dx: 9 }],
+      // ext shortens (or lengthens) a leg: on a real LED the + leg is the longer one
+      terms: [{ id: 'a', label: '+', x: 20, dx: -9 }, { id: 'k', label: '–', x: 44, dx: 9, ext: -11 }],
     },
     button: {
       name: () => 'Button', w: 72, h: 92, input: { pressed: false },
@@ -87,7 +88,8 @@
   SB.isFlipped = (p) => p.y + SB.PARTS[p.type].h / 2 > BOARD.y + BOARD.h / 2;
   SB.termPos = function (p, termId) {
     const def = SB.PARTS[p.type], t = def.terms.find((t) => t.id === termId), fl = SB.isFlipped(p);
-    return { x: p.x + SB.termX(p, t), y: fl ? p.y - 12 : p.y + def.h + 12, dir: fl ? -1 : 1 };
+    const len = 12 + (t.ext || 0);
+    return { x: p.x + SB.termX(p, t), y: fl ? p.y - len : p.y + def.h + len, dir: fl ? -1 : 1 };
   };
 
   /* ---- Tidy up: move parts next to the pins they use, so wires cross as little as possible ----

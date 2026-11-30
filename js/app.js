@@ -56,7 +56,7 @@
       s += `<rect width="${d.w}" height="${d.h}" fill="transparent"/>`; // grab area
       // The artwork is drawn legs-down; flip it to face the board and mirror it if Tidy up turned the part around.
       s += `<g transform="translate(${d.w / 2} ${d.h / 2}) scale(${p.mirror ? -1 : 1} ${fl ? -1 : 1}) translate(${-d.w / 2} ${-d.h / 2})">`;
-      d.terms.forEach((t) => { s += `<line x1="${t.x}" y1="${d.h - 1}" x2="${t.x}" y2="${d.h + 12}" class="leg"/>`; });
+      d.terms.forEach((t) => { if (12 + (t.ext || 0) > 1) s += `<line x1="${t.x}" y1="${d.h - 1}" x2="${t.x}" y2="${d.h + 12 + (t.ext || 0)}" class="leg"/>`; });
       s += d.art(p, v) + '</g>';
       if (d.ui) s += d.ui(p, v, fl);
       s += `<text x="${d.w / 2}" y="${fl ? d.h + 14 : -5}" text-anchor="middle" class="p-name">${esc(d.name(p))}</text>`;

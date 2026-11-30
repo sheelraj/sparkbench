@@ -43,7 +43,7 @@
     },
     {
       id: 'wire', title: 'Your first wire',
-      story: 'Time to plug something in. An LED has two legs: + lets electricity in, – lets it out to GND (ground).',
+      story: 'Time to plug something in. An LED has two legs. The longer one is +, where electricity goes in. The shorter one is –, which leads out to GND (ground).',
       parts: [{ id: 'led', type: 'led', color: 'red', slot: [0, 2] }],
       wiring: [['led', 'a', 'D8'], ['led', 'k', 'GND1']],
       steps: [
