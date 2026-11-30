@@ -15,6 +15,7 @@ A browser app where kids wire up an Arduino-style board, program it with drag-an
 - **8 guided missions** – Blink, First wire, Traffic light, Doorbell, Dimmer knob, Night light, Parking sensor, Robot gate. Each step ticks itself off when the wiring, the code, or the behaviour is right. An unticked coding step says what is still missing.
 - **Free build** – an open bench with a parts drawer.
 - **Take a tour** – the button in the top bar walks through each area of the page, one spotlight at a time.
+- **Part info** – every part has its own **i** button. It explains what the part does, what each leg is for, and whether it deals in analog or digital signals.
 - **Meet the board** – the round **i** button on the bench labels each part of the board; click a number to read about it.
 
 Progress and the free-build bench are saved in the browser (localStorage), per device.

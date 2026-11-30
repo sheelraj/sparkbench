@@ -39,6 +39,7 @@
   const shown = {}; // servo angles as drawn, eased toward their target
   let pending = null, pointer = null, gesture = null; // wiring in progress
   let tourOn = false, tourKey = null, soundOn = true;
+  let infoPart = null; // id of the part whose i card is open
   let benchDirty = true;
   const dirty = () => { benchDirty = true; };
 
@@ -66,6 +67,10 @@
       if (d.ui) s += d.ui(p, v, fl);
       s += `<text x="${d.w / 2}" y="${fl ? d.h + 14 : -5}" text-anchor="middle" class="p-name">${esc(d.name(p))}</text>`;
       d.terms.forEach((t) => { if (t.label) s += `<text x="${SB.termX(p, t) + (t.dx || 0) * (p.mirror ? -1 : 1)}" y="${fl ? 19 : d.h - 15}" text-anchor="middle" class="p-term">${t.label}</text>`; });
+      // the i button sits under the remove button (or in its place in missions, where parts cannot be removed)
+      const iy = store.mode === 'free' ? 25 : 3;
+      if (infoPart === p.id) s += `<rect x="-5" y="-16" width="${d.w + 10}" height="${d.h + 34}" rx="10" class="pinfo-ring"/>`;
+      s += `<g data-act="partinfo" data-part="${p.id}" class="pinfo${infoPart === p.id ? ' on' : ''}"><title>What is this part?</title><circle cx="${d.w - 3}" cy="${iy}" r="9"/><text x="${d.w - 3}" y="${iy + 4.500}" text-anchor="middle">i</text></g>`;
       if (store.mode === 'free') s += `<g data-act="delpart" data-part="${p.id}" class="del"><title>Remove part</title><circle cx="${d.w - 3}" cy="3" r="9"/><path d="M${d.w - 7} -1l8 8m0-8l-8 8"/></g>`;
       s += '</g>';
     });
@@ -136,6 +141,8 @@
   svg.addEventListener('pointerdown', (e) => {
     if (e.button) return;
     const el = e.target.closest('[data-act]'), bench = ws().bench, pt = svgPt(e);
+    // any other click on the bench puts the part card away
+    if (infoPart && !(el && el.dataset.act === 'partinfo')) { infoPart = null; showTour(); }
     if (!el) { pending = null; dirty(); return; }
     e.preventDefault();
     const act = el.dataset.act, part = el.dataset.part && bench.parts.find((p) => p.id === el.dataset.part);
@@ -157,9 +164,15 @@
       const d = el.dataset;
       gesture = { type: 'slider', part: part.id, x0: +d.x0, x1: +d.x1, min: +d.min, max: +d.max };
       applySlider(pt);
+    } else if (act === 'partinfo' && part) {
+      const next = infoPart === part.id ? null : part.id;
+      if (tourOn) setBoardTour(false);
+      infoPart = next; pending = null;
+      showTour();
     } else if (act === 'delpart' && part) {
       bench.parts = bench.parts.filter((p) => p !== part);
       bench.wires = bench.wires.filter((w) => w.part !== part.id);
+      if (infoPart === part.id) { infoPart = null; showTour(); }
       pending = null; benchChanged();
     } else if (act === 'part' && part) { pending = null; gesture = { type: 'move', part: part.id, dx: pt.x - part.x, dy: pt.y - part.y }; }
     dirty();
@@ -230,13 +243,30 @@
   });
 
   /* ---------- tour ---------- */
+  /* One card serves both the board guide and the i button on a part. */
   function showTour() {
-    tourCard.hidden = !tourOn;
-    const t = tourKey && SB.TOUR[tourKey];
-    tourCard.innerHTML = t ? `<b>${esc(t.t)}</b>${esc(t.d)}` : '<b>Meet the board</b>Click a number on the board to find out what that part does. Click the i button again to close.';
+    const p = infoPart && ws().bench.parts.find((p) => p.id === infoPart);
+    if (infoPart && !p) infoPart = null;
+    tourCard.hidden = !tourOn && !p;
+    tourCard.classList.toggle('wide', !!p);
+    // keep the card off the part it is describing: it goes to the opposite corner of the bench
+    tourCard.classList.toggle('right', !!p && p.x + SB.PARTS[p.type].w / 2 < SB.VIEW.w / 2);
+    tourCard.classList.toggle('low', !!p && !SB.isFlipped(p));
+    if (p) {
+      const d = SB.PARTS[p.type], i = d.info;
+      const tag = i.kind === 'analog' ? 'Analog' : 'Digital';
+      tourCard.innerHTML = `<button type="button" class="card-x" data-close aria-label="Close">×</button><b>${esc(d.name(p))}</b><p>${esc(i.does)}</p>` +
+        `<dl class="pins">${d.terms.map((t, n) => `<div><dt>${esc(t.label || 'Leg ' + (n + 1))}</dt><dd>${esc(i.pins[t.id])}</dd></div>`).join('')}</dl>` +
+        `<p class="sig"><span class="tag ${i.kind}">${tag} ${i.dir === 'out' ? 'output' : 'input'}</span>${esc(i.signal)}</p>`;
+    } else {
+      const t = tourKey && SB.TOUR[tourKey];
+      tourCard.innerHTML = t ? `<b>${esc(t.t)}</b>${esc(t.d)}` : '<b>Meet the board</b>Click a number on the board to find out what that part does. Click the i button again to close.';
+    }
     dirty();
   }
+  tourCard.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) { infoPart = null; showTour(); } });
   function setBoardTour(on) {
+    infoPart = null;
     tourOn = on; tourKey = null; pending = null;
     $('#boardInfoBtn').setAttribute('aria-pressed', tourOn);
     showTour();
@@ -744,7 +774,7 @@
   $('#modeFree').addEventListener('click', () => setMode('free'));
 
   function renderAll() {
-    pending = null; gesture = null;
+    pending = null; gesture = null; infoPart = null; showTour();
     $('#modeMission').classList.toggle('on', store.mode === 'mission');
     $('#modeFree').classList.toggle('on', store.mode === 'free');
     document.body.classList.toggle('mode-free', store.mode === 'free');

@@ -77,7 +77,8 @@ p { margin: 0; }
   background: rgba(8, 28, 23, .78); color: #fff; font-size: 13px; padding: 5px 10px; border-radius: 8px; pointer-events: none;
 }
 /* Bench tools (top right of the bench): the round i button and Expand */
-.bench-tools { position: absolute; right: 10px; top: 10px; z-index: 2; display: flex; align-items: center; gap: 8px; }
+/* They sit halfway down the right edge, clear of the rows where parts go. */
+.bench-tools { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); z-index: 2; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 .bench-tools .expand-btn { position: static; }
 .info-btn {
   width: 32px; height: 32px; border-radius: 50%; border: 0; padding: 0; background: #fff; color: var(--ink);
@@ -137,6 +138,27 @@ body.max-bench.mode-free .tour-card { left: 130px; }
   box-shadow: 0 4px 14px rgba(0,0,0,.3); font-size: 14px;
 }
 .tour-card b { font: 600 16px var(--f-display); display: block; }
+.tour-card.wide { max-width: min(290px, calc(100% - 20px)); max-height: calc(100% - 70px); overflow: auto; z-index: 3; font-size: 13.5px; }
+.tour-card.right { left: auto !important; right: 10px; }
+.tour-card.low { top: auto; bottom: 50px; }
+/* Clicks pass through the part card to the bench, so a part hidden under it can still be reached; any bench click closes the card. */
+.tour-card.wide { pointer-events: none; }
+.tour-card.wide .card-x { pointer-events: auto; }
+.card-x { float: right; margin: -4px -6px 0 8px; width: 26px; height: 26px; border: 0; border-radius: 50%; background: #e3e8ee; font-size: 17px; line-height: 1; padding: 0; }
+.pins { margin: 8px 0; display: flex; flex-direction: column; gap: 5px; }
+.pins div { display: grid; grid-template-columns: 44px 1fr; gap: 8px; align-items: baseline; }
+.pins dt { font: 700 12px var(--f-mono); background: var(--ink); color: #fff; border-radius: 5px; padding: 2px 4px; text-align: center; }
+.pins dd { margin: 0; font-size: 13.5px; }
+.sig { font-size: 13.5px; border-top: 1px solid var(--line); padding-top: 8px; }
+.tag { display: inline-block; margin-right: 6px; padding: 1px 8px; border-radius: 999px; font-weight: 700; font-size: 12.5px; color: #fff; }
+.tag.digital { background: #2f6fde; }
+.tag.analog { background: #b33a84; }
+.pinfo { cursor: pointer; }
+.pinfo circle { fill: #fff; stroke: var(--ink); stroke-width: 1.5; }
+.pinfo text { font: italic 700 13px Georgia, 'Times New Roman', serif; fill: var(--ink); pointer-events: none; }
+.pinfo.on circle, .pinfo:hover circle { fill: var(--accent); stroke: #fff; }
+.pinfo.on text, .pinfo:hover text { fill: #fff; }
+.pinfo-ring { fill: rgba(255,106,19,.1); stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 4; pointer-events: none; }
 
 .b-lab, .b-sub, .b-name, .b-pin { font-family: var(--f-mono); fill: #fff; }
 .b-lab { font-size: 9px; font-weight: 700; }
@@ -273,6 +295,8 @@ body.max-bench.mode-free .tour-card { left: 130px; }
   .brand-tag { display: none; }
   .app { grid-template-columns: minmax(0, 1fr); }
   .bench-wrap { flex: none; aspect-ratio: 760 / 640; }
+  /* on a small screen the part card becomes a sheet along the bottom of the window */
+  .tour-card.wide { position: fixed; left: 8px !important; right: 8px; top: auto; bottom: 8px; max-width: none; max-height: 60vh; pointer-events: auto; z-index: 90; }
   .panel { height: auto; max-height: none; }
   .mis-body { grid-template-columns: minmax(0, 1fr); }
   .right { grid-template-rows: auto auto; }

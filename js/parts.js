@@ -74,6 +74,60 @@
   };
 
 
+  /* What the i button on each part says: what it does, what each leg is for, and what kind of signal it deals in.
+     kind: 'analog' or 'digital'; dir: 'out' = the part sends a signal to the board, 'in' = the board sends one to the part. */
+  const INFO = {
+    led: {
+      does: 'A tiny light. It glows when electricity flows through it, and only in one direction.',
+      pins: { a: 'Long leg. Electricity comes in here. Wire it to a digital pin.', k: 'Short leg. Electricity leaves here. Wire it to GND.' },
+      kind: 'digital', dir: 'in',
+      signal: 'An LED does not send any signal. The board sends it a digital signal: ON or OFF. For brightness, the board flicks the pin on and off very fast.',
+    },
+    button: {
+      does: 'A switch. Pressing it joins its two legs together.',
+      pins: { p1: 'Wire one leg to a digital pin. It does not matter which leg.', p2: 'Wire the other leg to GND.' },
+      kind: 'digital', dir: 'out',
+      signal: 'Digital. The board only learns one of two things: pressed or not pressed.',
+    },
+    buzzer: {
+      does: 'A tiny speaker. It makes a note when its pin is switched on and off hundreds of times a second.',
+      pins: { pos: 'Signal in. Wire it to a digital pin.', neg: 'Wire it to GND.' },
+      kind: 'digital', dir: 'in',
+      signal: 'A buzzer does not send any signal. The board sends it fast digital pulses. Faster pulses make a higher note.',
+    },
+    knob: {
+      does: 'A dial, also called a potentiometer. Turning it changes how much electricity comes out of the OUT leg.',
+      pins: { vcc: 'Power in. Wire it to 5V.', out: 'The reading. Wire it to an analog pin (A0 to A5).', gnd: 'Wire it to GND.' },
+      kind: 'analog', dir: 'out',
+      signal: 'Analog. It gives a smooth range of values, which the blocks show as 0 to 100.',
+    },
+    light: {
+      does: 'Measures how bright it is. More light makes a bigger reading.',
+      pins: { vcc: 'Power in. Wire it to 5V.', out: 'The reading. Wire it to an analog pin (A0 to A5).', gnd: 'Wire it to GND.' },
+      kind: 'analog', dir: 'out',
+      signal: 'Analog. It gives a smooth range of values, which the blocks show as 0 (dark) to 100 (bright).',
+    },
+    servo: {
+      does: 'A small motor that turns its arm to an exact angle, from 0 to 180 degrees, and holds it there.',
+      pins: { sig: 'Signal in. Wire it to a digital pin. The board tells it which angle to go to.', vcc: 'Power in. Wire it to 5V.', gnd: 'Wire it to GND.' },
+      kind: 'digital', dir: 'in',
+      signal: 'A servo does not send any signal. The board sends it digital pulses, and the length of each pulse sets the angle.',
+    },
+    dist: {
+      does: 'Measures how far away something is. It sends out a sound too high to hear and times the echo, like a bat.',
+      pins: { vcc: 'Power in. Wire it to 5V.', trig: 'Trigger. The board pulses this digital pin to send a ping.', echo: 'Echo. This digital pin stays ON for as long as the ping took to come back.', gnd: 'Wire it to GND.' },
+      kind: 'digital', dir: 'out',
+      signal: 'Digital. ECHO is only ever ON or OFF. The board measures how long it stays ON and turns that into centimetres.',
+    },
+    motion: {
+      does: 'Notices warm things moving nearby, such as a person or a pet.',
+      pins: { vcc: 'Power in. Wire it to 5V.', out: 'Turns ON when it sees movement. Wire it to a digital pin.', gnd: 'Wire it to GND.' },
+      kind: 'digital', dir: 'out',
+      signal: 'Digital. The board only learns one of two things: movement or no movement.',
+    },
+  };
+  Object.entries(INFO).forEach(([type, info]) => { SB.PARTS[type].info = info; });
+
   SB.makePart = function (type, id, pos, extra) {
     const def = SB.PARTS[type];
     return Object.assign(
