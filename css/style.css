@@ -120,7 +120,7 @@ p { margin: 0; }
 
 .term, .pinhit { cursor: crosshair; }
 .term .dot { fill: #fff; stroke: var(--ink); stroke-width: 2; }
-.term.wired .dot { fill: var(--ink); stroke: #fff; }
+.term.wired .dot { fill: var(--ink); stroke: #0a1a16; stroke-width: 2; }
 .term:hover .dot { stroke: var(--accent); stroke-width: 3; }
 .term.pend .dot, .arm-terms .term .dot { fill: var(--accent); stroke: #fff; animation: pulse 1s ease-in-out infinite; }
 .pinhit .ring { fill: none; stroke: transparent; stroke-width: 2; }

@@ -78,8 +78,10 @@
     b.parts.forEach((p) => SB.PARTS[p.type].terms.forEach((t) => {
       const q = SB.termPos(p, t.id);
       const pend = pending && pending.kind === 'term' && pending.part === p.id && pending.term === t.id;
-      const wired = b.wires.some((w) => w.part === p.id && w.term === t.id);
-      s += `<g data-act="term" data-part="${p.id}" data-term="${t.id}" class="term${pend ? ' pend' : ''}${wired ? ' wired' : ''}"><circle cx="${q.x}" cy="${q.y}" r="13" fill="transparent"/><circle cx="${q.x}" cy="${q.y}" r="6" class="dot"/></g>`;
+      const wire = b.wires.find((w) => w.part === p.id && w.term === t.id);
+      // a wired leg takes the colour of its wire, so both ends of a wire match
+      const fill = wire && !pend ? ` style="fill:${wireColor(wire.pin)}"` : '';
+      s += `<g data-act="term" data-part="${p.id}" data-term="${t.id}" class="term${pend ? ' pend' : ''}${wire ? ' wired' : ''}"><circle cx="${q.x}" cy="${q.y}" r="13" fill="transparent"/><circle cx="${q.x}" cy="${q.y}" r="6" class="dot"${fill}/></g>`;
     }));
     Object.values(SB.PINS).forEach((p) => {
       const pend = pending && pending.kind === 'pin' && pending.pin === p.id;
