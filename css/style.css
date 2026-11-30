@@ -139,8 +139,9 @@ body.max-bench.mode-free .tour-card { left: 130px; }
 }
 .tour-card b { font: 600 16px var(--f-display); display: block; }
 .tour-card.wide { max-width: min(290px, calc(100% - 20px)); max-height: calc(100% - 70px); overflow: auto; z-index: 3; font-size: 13.5px; }
-.tour-card.right { left: auto !important; right: 10px; }
-.tour-card.low { top: auto; bottom: 50px; }
+/* named at-right, not right: .right is the page's right-hand column, which Expand hides */
+.tour-card.at-right { left: auto !important; right: 10px; }
+.tour-card.at-low { top: auto; bottom: 50px; }
 /* Clicks pass through the part card to the bench, so a part hidden under it can still be reached; any bench click closes the card. */
 .tour-card.wide { pointer-events: none; }
 .tour-card.wide .card-x { pointer-events: auto; }

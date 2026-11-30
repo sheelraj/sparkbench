@@ -250,8 +250,8 @@
     tourCard.hidden = !tourOn && !p;
     tourCard.classList.toggle('wide', !!p);
     // keep the card off the part it is describing: it goes to the opposite corner of the bench
-    tourCard.classList.toggle('right', !!p && p.x + SB.PARTS[p.type].w / 2 < SB.VIEW.w / 2);
-    tourCard.classList.toggle('low', !!p && !SB.isFlipped(p));
+    tourCard.classList.toggle('at-right', !!p && p.x + SB.PARTS[p.type].w / 2 < SB.VIEW.w / 2);
+    tourCard.classList.toggle('at-low', !!p && !SB.isFlipped(p));
     if (p) {
       const d = SB.PARTS[p.type], i = d.info;
       const tag = i.kind === 'analog' ? 'Analog' : 'Digital';
