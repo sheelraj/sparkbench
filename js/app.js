@@ -597,6 +597,66 @@
         : '';
     }
   }
+  function addPart(type, color, pos) {
+    const d = SB.PARTS[type];
+    if (pos) pos = { x: Math.round(clamp(pos.x, 4, SB.VIEW.w - d.w - 4)), y: Math.round(clamp(pos.y, 16, SB.VIEW.h - d.h - 62)) };
+    ws().bench.parts.push(SB.makePart(type, type + '_' + SB.uid(), pos || freeSpot(d), color ? { color } : {}));
+    benchChanged();
+  }
+
+  /* ---------- parts bar: shown down the left of the expanded bench in Free build ---------- */
+  const partsBar = $('#partsBar');
+  partsBar.innerHTML = '<p class="pb-title">Parts</p><p class="pb-tip">drag onto the mat</p>' + DRAWER.map(([type, label, color]) => {
+    const d = SB.PARTS[type], p = SB.makePart(type, 'thumb', { x: 0, y: 0 }, color ? { color } : {});
+    return `<button type="button" class="pb-item" data-type="${type}"${color ? ` data-color="${color}"` : ''} title="Drag ${esc(label)} onto the mat">` +
+      `<svg viewBox="-2 -2 ${d.w + 4} ${d.h + 4}" aria-hidden="true">${d.art(p, {})}</svg><span>${esc(label)}</span></button>`;
+  }).join('');
+  let pbDrag = null;
+  function pbMove(e) {
+    const g = pbDrag;
+    if (!g) return;
+    if (!g.ghost) {
+      if (Math.hypot(e.clientX - g.x0, e.clientY - g.y0) < 6) return;
+      g.ghost = g.item.querySelector('svg').cloneNode(true);
+      g.ghost.setAttribute('class', 'pb-ghost');
+      // draw the ghost at the size the part will have on the mat
+      const m = svg.getScreenCTM(), d = SB.PARTS[g.item.dataset.type];
+      g.w = d.w * (m ? m.a : 1); g.h = d.h * (m ? m.d : 1);
+      g.ghost.style.width = g.w + 'px'; g.ghost.style.height = g.h + 'px';
+      document.body.appendChild(g.ghost);
+    }
+    g.ghost.style.left = e.clientX - g.w / 2 + 'px';
+    g.ghost.style.top = e.clientY - g.h / 2 + 'px';
+  }
+  function pbUp(e) {
+    const g = pbDrag;
+    pbDrag = null;
+    window.removeEventListener('pointermove', pbMove);
+    window.removeEventListener('pointerup', pbUp);
+    window.removeEventListener('pointercancel', pbUp);
+    if (!g) return;
+    const { type, color } = g.item.dataset;
+    if (!g.ghost) { if (e.type === 'pointerup') addPart(type, color); return; } // a plain click adds it in a free spot
+    g.ghost.remove();
+    const under = e.type === 'pointerup' && document.elementFromPoint(e.clientX, e.clientY);
+    if (!under || under.closest('#partsBar') || !under.closest('.bench-wrap')) return; // dropped back on the bar or off the bench
+    const pt = svgPt(e), d = SB.PARTS[type];
+    addPart(type, color, { x: pt.x - d.w / 2, y: pt.y - d.h / 2 });
+  }
+  partsBar.addEventListener('pointerdown', (e) => {
+    const item = e.target.closest('.pb-item');
+    if (!item || e.button) return;
+    e.preventDefault();
+    pbDrag = { item, x0: e.clientX, y0: e.clientY, ghost: null };
+    window.addEventListener('pointermove', pbMove);
+    window.addEventListener('pointerup', pbUp);
+    window.addEventListener('pointercancel', pbUp);
+  });
+  partsBar.addEventListener('keydown', (e) => {
+    const item = e.target.closest('.pb-item');
+    if (item && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); addPart(item.dataset.type, item.dataset.color); }
+  });
+
   function freeSpot(def) {
     const parts = ws().bench.parts;
     for (let row = 0; row < 2; row++) for (let col = 0; col < 5; col++) {
@@ -609,11 +669,7 @@
     const t = e.target.closest('button');
     if (!t) return;
     if (t.dataset.go != null) return goMission(Number(t.dataset.go));
-    if (t.dataset.add) {
-      const type = t.dataset.add, part = SB.makePart(type, type + '_' + SB.uid(), freeSpot(SB.PARTS[type]), t.dataset.color ? { color: t.dataset.color } : {});
-      ws().bench.parts.push(part);
-      return benchChanged();
-    }
+    if (t.dataset.add) return addPart(t.dataset.add, t.dataset.color);
     const m = mission(), w = ws();
     switch (t.dataset.do) {
       case 'next': return goMission(store.mi + 1);
@@ -640,6 +696,7 @@
     pending = null; gesture = null;
     $('#modeMission').classList.toggle('on', store.mode === 'mission');
     $('#modeFree').classList.toggle('on', store.mode === 'free');
+    document.body.classList.toggle('mode-free', store.mode === 'free');
     renderProgram(); renderCode(); renderPanel(); showTab('py');
     outEl.innerHTML = '';
     save(); dirty();

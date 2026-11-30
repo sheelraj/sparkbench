@@ -159,7 +159,7 @@
           `<circle cx="40" cy="46" r="5.500" fill="#fbfcfd" stroke="#8b95a0" stroke-width="1"/><path d="M37.500 46h5M40 43.500v5" stroke="#5b646e" stroke-width="1.2" stroke-linecap="round"/>`
         );
       },
-      ui(p, v, fl) { return `<text x="101" y="${fl ? SB.PARTS.servo.h - 5 : 13}" text-anchor="end" class="p-read">${Math.round(v.shown || 0)}°</text>`; },
+      ui(p, v, fl) { return `<text x="4" y="${fl ? SB.PARTS.servo.h - 5 : 13}" class="p-read">${Math.round(v.shown || 0)}°</text>`; },
     },
     /* ultrasonic distance sensor: two transducers and a crystal on a blue board */
     dist: {

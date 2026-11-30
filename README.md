@@ -6,7 +6,7 @@ A browser app where kids wire up an Arduino-style board, program it with drag-an
 
 - **Workbench** – a realistically drawn board on a cutting mat, laid out like an UNO R4 WiFi (USB-C, LED matrix, Wi-Fi module). No logos or brand names are used. Click a leg on a part, then a pin on the board, to run a wire. Click a wire to remove it. Parts can be dragged around.
 - **Power** – every mission, and the free bench, starts with the board unplugged; powering it is the first step of each mission. Click the computer to plug in the USB-C cable, or the 9V battery to plug into the power jack (or both). The ON light comes on, and Run only works when the board has power. Pulling the last plug stops the program.
-- **Expand** – the bench and the block editor each have an Expand button that fills the window; Shrink or Esc goes back.
+- **Expand** – the bench and the block editor each have an Expand button that fills the window; Shrink or Esc goes back. In Free build, the expanded bench shows a parts bar down the left side; drag a part from it onto the mat.
 - **Tidy up** – one button moves each part next to the pins it uses, turns it around if that untangles its legs, and switches GND wires to the nearest GND pin, so wires cross as little as possible. Wires that must reach the far edge of the board run around its side.
 - **8 parts** – LED (four colours), button, buzzer, knob, light sensor, servo, distance sensor, motion sensor. Sensors have sliders or press-and-hold controls so kids can test their code.
 - **Blocks** – loops, if/else, wait, lights, brightness, sound, servo, print and variables. Drag them from the list, or click one to add it at the end. Drag a block out of the program to delete it.
