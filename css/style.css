@@ -76,6 +76,22 @@ p { margin: 0; }
   position: absolute; left: 10px; bottom: 10px; width: fit-content; max-width: calc(100% - 120px);
   background: rgba(8, 28, 23, .78); color: #fff; font-size: 13px; padding: 5px 10px; border-radius: 8px; pointer-events: none;
 }
+/* Bench tools (top right of the bench): the round i button and Expand */
+.bench-tools { position: absolute; right: 10px; top: 10px; z-index: 2; display: flex; align-items: center; gap: 8px; }
+.bench-tools .expand-btn { position: static; }
+.info-btn {
+  width: 32px; height: 32px; border-radius: 50%; border: 0; padding: 0; background: #fff; color: var(--ink);
+  font: italic 700 19px/1 Georgia, 'Times New Roman', serif; box-shadow: 0 2px 0 rgba(0,0,0,.3);
+}
+.info-btn:hover { background: #ffe9db; }
+.info-btn[aria-pressed="true"] { background: var(--accent); color: #fff; }
+
+/* Take a tour: a spotlight on one area at a time, with a card beside it */
+.guide { position: fixed; inset: 0; z-index: 100; }
+.guide-spot { position: fixed; border-radius: 16px; box-shadow: 0 0 0 9999px rgba(8, 16, 24, .62), 0 0 0 3px var(--accent); pointer-events: none; transition: all .2s ease; }
+.guide-card { position: fixed; width: min(320px, calc(100vw - 24px)); background: #fff; border-radius: 14px; padding: 14px 16px; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+.guide-card h2 { margin-bottom: 6px; }
+
 /* Expand: one panel takes the whole window under the top bar. Run stays reachable in the bar. */
 .expand-btn {
   position: absolute; right: 10px; top: 10px; z-index: 2; display: inline-flex; align-items: center; gap: 6px;

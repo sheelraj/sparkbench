@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Fredoka:wght@500;600&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=12">
+<link rel="stylesheet" href="css/style.css?v=13">
 </head>
 <body>
 <header class="top">
@@ -22,7 +22,7 @@
     <button type="button" id="modeFree">Free build</button>
   </div>
   <div class="spacer"></div>
-  <button type="button" id="tourBtn" class="ghost-btn" aria-pressed="false">Meet the board</button>
+  <button type="button" id="guideBtn" class="ghost-btn">Take a tour</button>
   <button type="button" id="soundBtn" class="ghost-btn" aria-pressed="true">Sound on</button>
   <button type="button" id="runBtn" class="run">Run</button>
 </header>
@@ -32,7 +32,10 @@
     <div class="bench-wrap">
       <svg id="bench" viewBox="0 0 760 640" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Workbench with an UNO-style board and parts"></svg>
       <button type="button" id="tidyBtn" class="bench-btn" title="Move parts next to their pins so wires cross less" hidden>Tidy up</button>
-      <button type="button" class="expand-btn" data-expand="bench" aria-pressed="false"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path class="i-out" d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path class="i-in" d="M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Expand</span></button>
+      <div class="bench-tools">
+        <button type="button" id="boardInfoBtn" class="info-btn" aria-pressed="false" aria-label="What is on the board?" title="What is on the board?">i</button>
+        <button type="button" class="expand-btn" data-expand="bench" aria-pressed="false"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path class="i-out" d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path class="i-in" d="M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Expand</span></button>
+      </div>
       <div id="partsBar" class="parts-bar" aria-label="Parts to drag onto the bench"></div>
       <div id="tourCard" class="tour-card" hidden></div>
       <div id="benchHint" class="bench-hint"></div>
@@ -59,11 +62,16 @@
   </section>
 </main>
 
-<script src="js/parts.js?v=12"></script>
-<script src="js/art.js?v=12"></script>
-<script src="js/blocks.js?v=12"></script>
-<script src="js/sim.js?v=12"></script>
-<script src="js/missions.js?v=12"></script>
-<script src="js/app.js?v=12"></script>
+<div id="guide" class="guide" hidden>
+  <div id="guideSpot" class="guide-spot"></div>
+  <div id="guideCard" class="guide-card" role="dialog" aria-live="polite" aria-label="Tour of Sparkbench"></div>
+</div>
+
+<script src="js/parts.js?v=13"></script>
+<script src="js/art.js?v=13"></script>
+<script src="js/blocks.js?v=13"></script>
+<script src="js/sim.js?v=13"></script>
+<script src="js/missions.js?v=13"></script>
+<script src="js/app.js?v=13"></script>
 </body>
 </html>

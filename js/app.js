@@ -224,20 +224,71 @@
   }
   document.querySelectorAll('.expand-btn').forEach((btn) => btn.addEventListener('click', () =>
     setExpanded(btn.getAttribute('aria-pressed') === 'true' ? null : btn.dataset.expand)));
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.target.closest('input, select')) setExpanded(null); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.target.closest('input, select')) return;
+    if (guideAt >= 0) showGuide(-1); else setExpanded(null);
+  });
 
   /* ---------- tour ---------- */
   function showTour() {
     tourCard.hidden = !tourOn;
     const t = tourKey && SB.TOUR[tourKey];
-    tourCard.innerHTML = t ? `<b>${esc(t.t)}</b>${esc(t.d)}` : '<b>Meet the board</b>Click a number on the board to find out what that part does.';
+    tourCard.innerHTML = t ? `<b>${esc(t.t)}</b>${esc(t.d)}` : '<b>Meet the board</b>Click a number on the board to find out what that part does. Click the i button again to close.';
     dirty();
   }
-  $('#tourBtn').addEventListener('click', (e) => {
-    tourOn = !tourOn; tourKey = null; pending = null;
-    e.currentTarget.setAttribute('aria-pressed', tourOn);
+  function setBoardTour(on) {
+    tourOn = on; tourKey = null; pending = null;
+    $('#boardInfoBtn').setAttribute('aria-pressed', tourOn);
     showTour();
+  }
+  $('#boardInfoBtn').addEventListener('click', () => setBoardTour(!tourOn));
+
+  /* ---------- "Take a tour": walks through the areas of the page, one spotlight at a time ---------- */
+  const guide = $('#guide'), guideSpot = $('#guideSpot'), guideCard = $('#guideCard');
+  const GUIDE = [
+    { el: '.bench-wrap', t: 'The workbench', d: () => 'Your board and parts live here. Click a leg on a part, then a pin on the board, to connect a wire. Click the computer or the battery to give the board power.' },
+    { el: '.bench-tools', t: 'Bench buttons', d: () => 'The round i button explains what each piece of the board does. Expand makes the bench fill the whole window.' },
+    { el: '#panel', t: () => (store.mode === 'free' ? 'Parts drawer' : 'Your mission'), d: () => (store.mode === 'free'
+      ? 'In Free build you choose the parts. Click one to put it on the bench.'
+      : 'Pick a mission with the numbered circles. Each step gets a green tick when you have done it. Stuck? Open a hint.') },
+    { el: '#palette', t: 'Blocks', d: () => 'These are the pieces of your program. Drag one across, or click it to add it at the end.' },
+    { el: '#program', t: 'Your program', d: () => 'Blocks run from top to bottom. Blocks inside “repeat forever” run again and again. Drag a block out to delete it.' },
+    { el: '.code', t: 'MicroPython and Output', d: () => 'This is the real code your blocks make. The Output tab shows wiring problems and anything your program prints.' },
+    { el: '.seg', t: 'Missions or Free build', d: () => 'Missions teach you one idea at a time. Free build is an open bench for your own inventions.' },
+    { el: '#runBtn', t: 'Run', d: () => 'Starts your program on the board. Press it again to stop.' },
+  ];
+  let guideAt = -1;
+  function placeGuide() {
+    if (guideAt < 0) return;
+    const step = GUIDE[guideAt], r = $(step.el).getBoundingClientRect(), vw = window.innerWidth, vh = window.innerHeight;
+    Object.assign(guideSpot.style, { left: r.left - 5 + 'px', top: r.top - 5 + 'px', width: r.width + 10 + 'px', height: r.height + 10 + 'px' });
+    const cw = guideCard.offsetWidth, ch = guideCard.offsetHeight, gap = 14;
+    let top, left = clamp(r.left, 12, vw - cw - 12);
+    if (r.bottom + gap + ch <= vh - 8) top = r.bottom + gap;            // below
+    else if (r.top - gap - ch >= 8) top = r.top - gap - ch;              // above
+    else { top = clamp(r.top + r.height / 2 - ch / 2, 8, vh - ch - 8); left = clamp(r.left + r.width / 2 - cw / 2, 12, vw - cw - 12); } // inside a big area
+    Object.assign(guideCard.style, { left: left + 'px', top: top + 'px' });
+  }
+  function showGuide(i) {
+    guideAt = i;
+    if (i < 0) { guide.hidden = true; return; }
+    const step = GUIDE[i], last = i === GUIDE.length - 1;
+    guide.hidden = false;
+    guideCard.innerHTML = `<p class="eyebrow">${i + 1} of ${GUIDE.length}</p><h2>${esc(typeof step.t === 'function' ? step.t() : step.t)}</h2><p>${esc(step.d())}</p>` +
+      `<div class="row"><button type="button" class="btn soft" data-g="close">Close</button><span class="spacer"></span>` +
+      (i ? '<button type="button" class="btn soft" data-g="back">Back</button>' : '') + `<button type="button" class="btn" data-g="next">${last ? 'Done' : 'Next'}</button></div>`;
+    $(step.el).scrollIntoView({ block: 'nearest' });
+    placeGuide();
+    guideCard.querySelector('[data-g="next"]').focus();
+  }
+  $('#guideBtn').addEventListener('click', () => { setExpanded(null); setBoardTour(false); showGuide(0); });
+  guideCard.addEventListener('click', (e) => {
+    const g = e.target.closest('[data-g]');
+    if (!g) return;
+    showGuide(g.dataset.g === 'close' ? -1 : g.dataset.g === 'back' ? guideAt - 1 : guideAt + 1 < GUIDE.length ? guideAt + 1 : -1);
   });
+  window.addEventListener('resize', placeGuide);
+  window.addEventListener('scroll', placeGuide, true);
 
   /* ---------- block editor ---------- */
   const opt = (v, cur, label) => `<option value="${v}"${v === cur ? ' selected' : ''}>${esc(label || v)}</option>`;
