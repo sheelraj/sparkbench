@@ -97,21 +97,20 @@ body.max-blocks .blocks { height: auto; min-height: 60vh; }
 /* Parts bar: only in Free build with the bench expanded */
 .parts-bar { display: none; }
 body.max-bench.mode-free .parts-bar {
-  display: grid; grid-template-columns: 1fr 1fr; align-content: start; gap: 4px; position: absolute; left: 10px; top: 10px; max-height: calc(100% - 64px); width: 156px; z-index: 2;
-  padding: 8px 6px; overflow-y: auto; border-radius: 12px;
+  display: flex; flex-direction: column; gap: 4px; position: absolute; left: 10px; top: 10px; max-height: calc(100% - 64px); width: 108px; z-index: 2;
+  padding: 8px 6px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.6) transparent; border-radius: 12px;
   background: rgba(255, 255, 255, .16); border: 1.5px solid rgba(255, 255, 255, .4); backdrop-filter: blur(3px);
 }
-.pb-title, .pb-tip { grid-column: 1 / -1; }
 .pb-title { font: 600 16px var(--f-display); color: #fff; text-align: center; }
 .pb-tip { font-size: 11px; color: #d6ebe4; text-align: center; line-height: 1.2; margin-bottom: 2px; }
 .pb-item {
   flex: none; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 2px; border: 0; border-radius: 9px;
-  background: none; color: #fff; font-size: 11px; font-weight: 700; line-height: 1.15; cursor: grab; touch-action: none; opacity: .8;
+  background: none; color: #fff; font-size: 11px; font-weight: 700; line-height: 1.15; cursor: grab; touch-action: pan-y; opacity: .8;
 }
 .pb-item svg { height: 58px; width: 100%; pointer-events: none; }
 .pb-item:hover, .pb-item:focus-visible { opacity: 1; background: rgba(255, 255, 255, .22); }
 .pb-ghost { position: fixed; z-index: 60; pointer-events: none; opacity: .9; filter: drop-shadow(0 6px 6px rgba(0,0,0,.35)); }
-body.max-bench.mode-free .tour-card { left: 178px; }
+body.max-bench.mode-free .tour-card { left: 130px; }
 .bench-btn {
   position: absolute; right: 10px; bottom: 10px; border: 0; border-radius: 9px; padding: 6px 12px;
   background: #fff; color: var(--ink); font-weight: 700; font-size: 14px; box-shadow: 0 2px 0 rgba(0,0,0,.35);
