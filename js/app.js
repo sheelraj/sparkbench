@@ -10,7 +10,7 @@
 
   /* ---------- saved state ---------- */
   const KEY = 'sparkbench.v1';
-  let store = { mode: 'mission', mi: 0, done: {}, free: null, m: {}, power: { usb: false, batt: false } };
+  let store = { mode: 'mission', mi: 0, done: {}, free: null, m: {} };
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (raw && raw.m && typeof raw.mi === 'number') store = Object.assign(store, raw);
@@ -22,8 +22,10 @@
     saveTimer = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* ignore */ } }, 300);
   }
 
-  if (!store.power || typeof store.power !== 'object') store.power = { usb: false, batt: false };
-  const powered = () => !!(store.power.usb || store.power.batt);
+  delete store.power; // power used to be shared; now every mission (and the free bench) has its own
+  /* Each bench starts unplugged, so powering the board is the first job in every mission. */
+  const power = () => { const w = ws(); return w.power || (w.power = { usb: false, batt: false }); };
+  const powered = () => { const p = power(); return !!(p.usb || p.batt); };
   const mission = () => (store.mode === 'mission' ? SB.MISSIONS[store.mi] : null);
   function ws() {
     if (store.mode === 'free') return store.free || (store.free = { bench: { parts: [], wires: [] }, program: [], got: {} });
@@ -50,7 +52,7 @@
   }
   function renderBench() {
     const b = ws().bench;
-    let s = SB.DEFS + SB.drawBoard(hw, running, powered()) + SB.drawPower(store.power);
+    let s = SB.DEFS + SB.drawBoard(hw, running, powered()) + SB.drawPower(power());
     b.parts.forEach((p) => {
       const d = SB.PARTS[p.type], v = SB.view(b, hw, p), fl = SB.isFlipped(p);
       if (p.type === 'servo') v.shown = shown[p.id] || 0;
@@ -139,7 +141,7 @@
     if (act === 'tour') { tourKey = el.dataset.k; showTour(); }
     else if (act === 'power') {
       const k = el.dataset.k;
-      store.power[k] = !store.power[k];
+      power()[k] = !power()[k];
       pending = null;
       if (running && !powered()) { stop(); log('The board lost power, so the program stopped.', 'warn'); showTab('out'); }
       benchChanged();
@@ -512,7 +514,7 @@
     const issues = SB.benchIssues(w.bench, w.program);
     if (issues.length) { log('Bench check found something to fix:', 'warn'); issues.forEach((i) => log('• ' + i, 'warn')); showTab('out'); }
     else log('Bench check passed. Running your program.', 'ok');
-    if (!store.power.usb) log('Running on battery power. On a real board the program must already have been sent over USB.', 'ok');
+    if (!power().usb) log('Running on battery power. On a real board the program must already have been sent over USB.', 'ok');
     mem = {};
     audioStart();
     const r = (runner = new SB.Runner(SB.clone(w.program), hw, { onBlock: highlight }));
@@ -606,7 +608,7 @@
         w.bench = SB.missionBench(m);
         w.bench.wires = m.wiring.map(([part, term, pin]) => ({ part, term, pin }));
         w.program = m.solution();
-        store.power.usb = true;
+        w.power = { usb: true, batt: false };
         SB.tidy(w.bench);
         return renderAll();
       case 'clearBench': stop(); w.bench = { parts: [], wires: [] }; return renderAll();

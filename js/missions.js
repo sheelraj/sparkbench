@@ -34,7 +34,6 @@
       story: 'Every maker starts here. A board does nothing until it has power. Then use the tiny light it already has, marked L and wired to pin D13, and make it blink.',
       parts: [], wiring: [],
       steps: [
-        { text: 'Give the board power: click the computer or the 9V battery on the bench.', hint: 'The USB cable brings power and also carries your program from the computer. A battery brings power only, so the board can run on its own. The green ON light shows the board is awake.', check: (c) => c.power },
         { text: 'Drag a “repeat forever” block into your program.', hint: 'It is at the top of the block list. Anything inside it runs again and again.', check: (c) => has(all(c), 'forever') },
         { text: 'Inside it: turn pin D13 ON, wait, turn pin D13 OFF, wait.', hint: 'You need four blocks inside the loop. Without the second wait, the light turns back on too fast to see.', check: (c) => has(looped(c), 'pin_on', (f) => f.pin === 'D13' && f.state === 'on') && has(looped(c), 'pin_on', (f) => f.pin === 'D13' && f.state === 'off') && count(looped(c), 'wait') >= 2 },
         { text: 'Press Run and watch the L light blink three times.', hint: 'The light sits on the board, just under pin 13.', check: (c) => c.got.blink },
@@ -207,7 +206,7 @@
     return null;
   }
   const NEED = {
-    blink: { 2: (c) => blinkNeed(c, 'D13') },
+    blink: { 1: (c) => blinkNeed(c, 'D13') },
     wire: { 2: (c) => blinkNeed(c, 'D8') },
     traffic: {
       2: (c) => {
@@ -257,6 +256,13 @@
     },
   };
   SB.MISSIONS.forEach((m) => Object.entries(NEED[m.id] || {}).forEach(([i, fn]) => { m.steps[i].need = fn; }));
+
+  /* Every mission starts the same way: a board does nothing until it has power. */
+  SB.MISSIONS.forEach((m) => m.steps.unshift({
+    text: 'Give the board power: click the computer or the 9V battery on the bench.',
+    hint: 'The USB cable brings power and also carries your program from the computer. A battery brings power only, so the board can run on its own. The green ON light shows the board is awake.',
+    check: (c) => c.power,
+  }));
 
   SB.missionBench = function (m) {
     return { parts: m.parts.map((p) => SB.makePart(p.type, p.id, SB.slot(p.slot[0], p.slot[1]), p.color ? { color: p.color } : {})), wires: [] };
