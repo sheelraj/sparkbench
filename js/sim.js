@@ -12,7 +12,7 @@
   const powered = (bench, p) => SB.is5V(pinOf(bench, p.id, 'vcc')) && SB.isGnd(pinOf(bench, p.id, 'gnd'));
 
   class Hardware {
-    constructor(getBench) { this.getBench = getBench; this.pins = {}; this.onPrint = null; this.printed = 0; }
+    constructor(getBench) { this.getBench = getBench; this.pins = {}; this.onPrint = null; this.printed = 0; this.powered = false; }
     reset() { this.pins = {}; this.printed = 0; }
     pin(p) { return this.pins[p] || (this.pins[p] = { mode: null, v: 0, duty: 0, freq: 0, angle: null }); }
     write(p, on) { Object.assign(this.pin(p), { mode: 'out', v: on ? 1 : 0 }); }
@@ -59,7 +59,8 @@
     if (p.type === 'led') {
       const a = pin('a'), k = pin('k');
       if (!SB.isGnd(k)) return { level: 0 };
-      return { level: SB.is5V(a) ? 1 : /^D/.test(a || '') ? hw.level(a) : 0 };
+      // the 5V pin only has electricity when the board itself is powered
+      return { level: SB.is5V(a) ? (hw.powered ? 1 : 0) : /^D/.test(a || '') ? hw.level(a) : 0 };
     }
     if (p.type === 'buzzer') {
       const a = pin('pos'), s = a && hw.pins[a];

@@ -52,7 +52,8 @@
   }
   function renderBench() {
     const b = ws().bench;
-    let s = SB.DEFS + SB.drawBoard(hw, running, powered()) + SB.drawPower(power());
+    hw.powered = powered();
+    let s = SB.DEFS + SB.drawBoard(hw, running, hw.powered) + SB.drawPower(power());
     b.parts.forEach((p) => {
       const d = SB.PARTS[p.type], v = SB.view(b, hw, p), fl = SB.isFlipped(p);
       if (p.type === 'servo') v.shown = shown[p.id] || 0;
@@ -647,6 +648,7 @@
   /* ---------- the clock: eases servos, feeds sound, watches mission goals ---------- */
   function tick() {
     const w = ws(), b = w.bench;
+    hw.powered = powered();
     b.parts.forEach((p) => {
       if (p.type !== 'servo') return;
       const tgt = SB.view(b, hw, p).angle, cur = shown[p.id] || 0;
