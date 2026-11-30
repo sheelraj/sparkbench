@@ -10,6 +10,7 @@ A browser app where kids wire up an Arduino-style board, program it with drag-an
 - **Tidy up** – one button moves each part next to the pins it uses, turns it around if that untangles its legs, and switches GND wires to the nearest GND pin, so wires cross as little as possible. Wires that must reach the far edge of the board run around its side.
 - **8 parts** – LED (four colours), button, buzzer, knob, light sensor, servo, distance sensor, motion sensor. Sensors have sliders or press-and-hold controls so kids can test their code.
 - **Blocks** – loops, if/else, wait, lights, brightness, sound, servo, print and variables. Drag them from the list, or click one to add it at the end. Drag a block out of the program to delete it.
+- **Blocks or Python** – a switch in the top bar. In Python mode kids type MicroPython in an editor and the blocks rebuild themselves to match. It understands the same vocabulary the blocks have; a line with no matching block, or a mistake such as a missing colon, gets a plain-words message naming the line. “Tidy code” rewrites the code neatly from the blocks.
 - **Live MicroPython** – the code for the blocks updates as they change. While the program runs, the current block and its line of code light up together.
 - **Bench check** – pressing Run first checks the wiring and explains, in plain words, what is wrong (for example an LED that is in backwards).
 - **8 guided missions** – Blink, First wire, Traffic light, Doorbell, Dimmer knob, Night light, Parking sensor, Robot gate. Each step ticks itself off when the wiring, the code, or the behaviour is right. An unticked coding step says what is still missing.
@@ -44,6 +45,7 @@ Every later commit to `main` updates the live site.
 | `js/blocks.js` | Block definitions and the MicroPython generator |
 | `js/sim.js` | Pin states, how parts react, wiring checks, the block runner |
 | `js/missions.js` | The guided missions |
+| `js/py.js` | Reads typed MicroPython back into blocks, with beginner-friendly error messages |
 | `js/app.js` | The interface: bench, block editor, code view, panels |
 
 ### Adding a mission
@@ -52,7 +54,7 @@ Add an object to `SB.MISSIONS` in `js/missions.js`: the parts and where they sit
 
 ### Adding a block
 
-Add an entry to `SB.BLOCKS` in `js/blocks.js`, a `case` for it in `SB.generate` (the MicroPython it makes) and a `case` in `Runner.exec` in `js/sim.js` (what it does in the simulator).
+Add an entry to `SB.BLOCKS` in `js/blocks.js`, a `case` for it in `SB.generate` (the MicroPython it makes) and a `case` in `Runner.exec` in `js/sim.js` (what it does in the simulator). To let typed Python turn into the new block, teach `statement` in `js/py.js` to recognise its line. `tests`-style check: generating code from the block and parsing it back should give the same block.
 
 ### Adding a part
 
@@ -71,6 +73,6 @@ The simulator is not an emulator. It runs the blocks directly and shows the matc
 
 - A breadboard and resistors
 - More parts: RGB LED, LCD or OLED screen, DC motor, temperature sensor
-- Typing MicroPython directly and running it in the simulator
+- Python beyond the block vocabulary: sums, `and`/`or`, `elif`, your own functions
 - Saving and sharing projects as a link or file
 - A teacher view of mission progress

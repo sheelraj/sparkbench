@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Fredoka:wght@500;600&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=15">
+<link rel="stylesheet" href="css/style.css?v=16">
 </head>
 <body>
 <header class="top">
@@ -20,6 +20,10 @@
   <div class="seg" role="group" aria-label="Mode">
     <button type="button" id="modeMission">Missions</button>
     <button type="button" id="modeFree">Free build</button>
+  </div>
+  <div class="seg" id="editorSeg" role="group" aria-label="How to write your program">
+    <button type="button" id="edBlocks">Blocks</button>
+    <button type="button" id="edPython">Python</button>
   </div>
   <div class="spacer"></div>
   <button type="button" id="guideBtn" class="ghost-btn">Take a tour</button>
@@ -47,6 +51,7 @@
     <div class="blocks">
       <div id="palette" aria-label="Blocks to use"></div>
       <div id="program" aria-label="Your program"></div>
+      <p class="mirror-note">These blocks are made from your Python. Switch to Blocks to change them here.</p>
       <button type="button" class="expand-btn" data-expand="blocks" aria-pressed="false"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path class="i-out" d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path class="i-in" d="M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Expand</span></button>
     </div>
     <div class="code">
@@ -54,9 +59,19 @@
         <button type="button" id="tabPy" class="tab on">MicroPython</button>
         <button type="button" id="tabOut" class="tab">Output<span id="outDot" class="dot" hidden></span></button>
         <div class="spacer"></div>
+        <button type="button" id="tidyCodeBtn" class="tab-act" title="Rewrite the code neatly from your blocks, with every setup line" hidden>Tidy code</button>
         <button type="button" id="copyBtn" class="tab-act">Copy code</button>
+        <button type="button" class="expand-btn" data-expand="code" aria-pressed="false"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path class="i-out" d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path class="i-in" d="M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Expand</span></button>
       </div>
       <div id="py" class="py" aria-label="MicroPython code"></div>
+      <div id="edit" class="editor" hidden>
+        <div id="edGutter" class="ed-gutter" aria-hidden="true"></div>
+        <div class="ed-main">
+          <pre id="edHl" class="ed-hl" aria-hidden="true"></pre>
+          <textarea id="edText" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" aria-label="MicroPython editor"></textarea>
+        </div>
+      </div>
+      <div id="edMsg" class="ed-msg" hidden></div>
       <div id="out" class="out" hidden aria-live="polite"></div>
     </div>
   </section>
@@ -67,11 +82,12 @@
   <div id="guideCard" class="guide-card" role="dialog" aria-live="polite" aria-label="Tour of Sparkbench"></div>
 </div>
 
-<script src="js/parts.js?v=15"></script>
-<script src="js/art.js?v=15"></script>
-<script src="js/blocks.js?v=15"></script>
-<script src="js/sim.js?v=15"></script>
-<script src="js/missions.js?v=15"></script>
-<script src="js/app.js?v=15"></script>
+<script src="js/parts.js?v=16"></script>
+<script src="js/art.js?v=16"></script>
+<script src="js/blocks.js?v=16"></script>
+<script src="js/sim.js?v=16"></script>
+<script src="js/missions.js?v=16"></script>
+<script src="js/py.js?v=16"></script>
+<script src="js/app.js?v=16"></script>
 </body>
 </html>

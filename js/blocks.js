@@ -84,7 +84,7 @@
 
   /* Which pins does the program use, and how? */
   SB.scan = function (program) {
-    const u = { out: new Set(), pwm: new Set(), tone: new Set(), servo: new Set(), button: new Set(), motion: new Set(), adc: new Set(), dist: [], vars: new Set(), wait: false };
+    const u = { out: new Set(), pwm: new Set(), tone: new Set(), servo: new Set(), button: new Set(), motion: new Set(), adc: new Set(), adcNames: new Set(), dist: [], vars: new Set(), wait: false };
     SB.flat(program).forEach((b) => {
       const f = b.f;
       if (b.type === 'pin_on') u.out.add(f.pin);
@@ -96,7 +96,7 @@
       valuesOf(b).forEach((v) => {
         if (v.k === 'button') u.button.add(v.pin);
         if (v.k === 'motion') u.motion.add(v.pin);
-        if (v.k === 'knob' || v.k === 'light') u.adc.add(v.pin);
+        if (v.k === 'knob' || v.k === 'light') { u.adc.add(v.pin); u.adcNames.add(v.k + '_' + v.pin); }
         if (v.k === 'var') u.vars.add(v.name);
         if (v.k === 'dist' && !u.dist.some((d) => d.trig === v.trig && d.echo === v.echo)) u.dist.push({ trig: v.trig, echo: v.echo });
       });
@@ -112,7 +112,7 @@
   function expr(v) {
     switch (v.k) {
       case 'num': return num(v.v);
-      case 'knob': case 'light': return `read_percent(sensor_${low(v.pin)})`;
+      case 'knob': case 'light': return `read_percent(${v.k}_${low(v.pin)})`;
       case 'dist': return `distance_cm(trig_${low(v.trig)}, echo_${low(v.echo)})`;
       case 'var': return v.name;
       case 'button': return `button_${low(v.pin)}.value() == 0`;
@@ -123,8 +123,12 @@
   }
 
   /* Returns [{t: 'line of code', id: blockId|null}] */
-  SB.generate = function (program) {
+  SB.generate = function (program, forEditing) {
     const L = [], add = (t, id) => L.push({ t, id: id || null });
+    if (!program.length && forEditing) { // a starting point for someone typing Python from scratch
+      ['from machine import Pin', 'import time', '', '# Type your MicroPython here. Start by setting up a pin, for example:', '# led = Pin("D13", Pin.OUT)', ''].forEach((t) => add(t));
+      return L;
+    }
     if (!program.length) {
       add('# Drag blocks into your program.');
       add('# The MicroPython for them shows up here.');
@@ -148,7 +152,8 @@
     sorted(u.servo).forEach((p) => add(`servo_${low(p)} = PWM(Pin("${p}"), freq=50)`));
     sorted(u.button).forEach((p) => add(`button_${low(p)} = Pin("${p}", Pin.IN, Pin.PULL_UP)`));
     sorted(u.motion).forEach((p) => add(`motion_${low(p)} = Pin("${p}", Pin.IN)`));
-    sorted(u.adc).forEach((p) => add(`sensor_${low(p)} = ADC(Pin("${p}"))`));
+    // the name says which sensor it is, so reading the code back gives the same block
+    [...u.adcNames].sort().forEach((nm) => { const p = nm.split('_')[1]; add(`${low(nm)} = ADC(Pin("${p}"))`); });
     const dp = new Set();
     u.dist.forEach((d) => {
       if (!dp.has('t' + d.trig)) add(`trig_${low(d.trig)} = Pin("${d.trig}", Pin.OUT)`);

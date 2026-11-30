@@ -276,7 +276,42 @@ body.max-bench.mode-free .tour-card { left: 130px; }
 
 /* ---- code and output ---- */
 .code { display: flex; flex-direction: column; min-height: 0; background: var(--code-bg); border-radius: 14px; overflow: hidden; }
-.tabs { display: flex; align-items: center; gap: 4px; padding: 6px 8px; background: #0a1017; }
+.tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 8px; background: #0a1017; }
+.tabs .expand-btn { position: static; padding: 5px 9px; background: none; color: #c5d0db; box-shadow: 0 0 0 1.5px #33475a; }
+.tabs .expand-btn:hover { background: #1b2733; }
+.tab-act:disabled { opacity: .45; cursor: default; }
+
+/* Python editor: a see-through text box on top of a coloured copy of the same text */
+.editor { flex: 1; min-height: 0; overflow: auto; display: flex; align-items: flex-start; font: 13px/1.6 var(--f-mono); color: #d7e0ea; }
+.ed-gutter { flex: none; position: sticky; left: 0; z-index: 1; min-width: 38px; padding: 10px 8px 10px 6px; text-align: right; white-space: pre; color: #56687b; background: var(--code-bg); user-select: none; }
+.ed-main { position: relative; flex: 1; width: max-content; min-width: 0; }
+.ed-hl, .ed-main textarea { margin: 0; padding: 10px 14px 10px 4px; border: 0; font: inherit; white-space: pre; tab-size: 4; letter-spacing: 0; }
+.ed-hl { min-width: max-content; min-height: 120px; pointer-events: none; }
+.ed-hl .l { min-height: 1.6em; }
+.ed-hl .l.err { background: rgba(229, 72, 61, .32); box-shadow: inset 3px 0 0 #ff6b5e; }
+.ed-hl .l.active { background: rgba(255, 106, 19, .32); }
+.ed-hl .k { color: #ff9d5c; } .ed-hl .s { color: #9be28c; } .ed-hl .n { color: #7cc7ff; } .ed-hl .c { color: #7d90a5; font-style: italic; }
+.ed-main textarea { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; overflow: hidden; background: transparent; color: transparent; caret-color: #fff; outline: none; }
+.ed-main textarea::selection { background: rgba(124, 199, 255, .35); }
+.ed-msg { flex: none; padding: 8px 12px; font-size: 13.5px; line-height: 1.4; }
+.ed-msg.err { background: #4a1714; color: #ffd9d4; border-top: 2px solid #ff6b5e; }
+.ed-msg.note { background: #3b2f10; color: #ffe2a8; border-top: 2px solid #e0a100; }
+.ed-msg .dim { opacity: .75; }
+.ed-msg .btn { padding: 3px 10px; font-size: 13px; margin-left: 4px; }
+
+/* Python mode: the blocks become a live mirror of the code, and the editor gets more room */
+.mirror-note { display: none; }
+body.ed-python .right { grid-template-rows: minmax(0, 1fr) minmax(0, 1.5fr); }
+body.ed-python .blocks { grid-template-columns: minmax(0, 1fr); }
+body.ed-python #palette { display: none; }
+body.ed-python .mirror-note { display: block; position: absolute; left: 12px; top: 12px; right: 120px; font-size: 13px; color: var(--ink-2); }
+body.ed-python #program .blk { pointer-events: none; }
+body.ed-python #program .blk-x { display: none; }
+body.ed-python .stack.root:empty::before { content: 'Blocks appear here as you type Python below.'; }
+body.max-code .app { grid-template-columns: minmax(0, 1fr); }
+body.max-code .left, body.max-code .blocks { display: none; }
+body.max-code .right { grid-template-rows: minmax(0, 1fr); }
+body.max-code .code { height: auto; min-height: 60vh; }
 .tab, .tab-act { border: 0; background: none; color: #93a5b7; padding: 5px 12px; border-radius: 8px; font-weight: 700; font-size: 14px; }
 .tab.on { background: var(--code-bg); color: #fff; }
 .tab-act { border: 1.5px solid #33475a; font-size: 13px; }

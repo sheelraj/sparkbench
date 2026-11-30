@@ -10,12 +10,13 @@
 
   /* ---------- saved state ---------- */
   const KEY = 'sparkbench.v1';
-  let store = { mode: 'mission', mi: 0, done: {}, free: null, m: {} };
+  let store = { mode: 'mission', mi: 0, done: {}, free: null, m: {}, editor: 'blocks' };
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (raw && raw.m && typeof raw.mi === 'number') store = Object.assign(store, raw);
   } catch (e) { /* storage may be blocked; the app still works */ }
   store.mi = clamp(store.mi | 0, 0, SB.MISSIONS.length - 1);
+  if (store.editor !== 'python') store.editor = 'blocks';
   let saveTimer = null;
   function save() {
     clearTimeout(saveTimer);
@@ -225,9 +226,10 @@
   $('#tidyBtn').addEventListener('click', tidy);
 
   /* ---------- expand a panel to fill the window ---------- */
-  function setExpanded(which) { // 'bench', 'blocks' or null
+  function setExpanded(which) { // 'bench', 'blocks', 'code' or null
     document.body.classList.toggle('max-bench', which === 'bench');
     document.body.classList.toggle('max-blocks', which === 'blocks');
+    document.body.classList.toggle('max-code', which === 'code');
     document.querySelectorAll('.expand-btn').forEach((btn) => {
       const on = btn.dataset.expand === which;
       btn.setAttribute('aria-pressed', on);
@@ -283,7 +285,8 @@
       : 'Pick a mission with the numbered circles. Each step gets a green tick when you have done it. Stuck? Open a hint.') },
     { el: '#palette', t: 'Blocks', d: () => 'These are the pieces of your program. Drag one across, or click it to add it at the end.' },
     { el: '#program', t: 'Your program', d: () => 'Blocks run from top to bottom. Blocks inside “repeat forever” run again and again. Drag a block out to delete it.' },
-    { el: '.code', t: 'MicroPython and Output', d: () => 'This is the real code your blocks make. The Output tab shows wiring problems and anything your program prints.' },
+    { el: '.code', t: 'MicroPython and Output', d: () => (pyMode() ? 'Type your MicroPython here. The blocks above rebuild themselves to match. The Output tab shows wiring problems and anything your program prints.' : 'This is the real code your blocks make. The Output tab shows wiring problems and anything your program prints.') },
+    { el: '#editorSeg', t: 'Blocks or Python', d: () => 'Choose how to write your program. Build it from blocks, or type the Python yourself and watch the blocks follow.' },
     { el: '.seg', t: 'Missions or Free build', d: () => 'Missions teach you one idea at a time. Free build is an open bench for your own inventions.' },
     { el: '#runBtn', t: 'Run', d: () => 'Starts your program on the board. Press it again to stop.' },
   ];
@@ -330,7 +333,7 @@
       case 'apin': return sel(P, 'analog pin', SB.APINS.map((p) => opt(p, v)).join(''));
       case 'onoff': return sel(P, 'on or off', opt('on', v, 'ON') + opt('off', v, 'OFF'));
       case 'note': return sel(P, 'note', Object.keys(SB.NOTES).map((n) => opt(n, v)).join(''));
-      case 'var': return sel(P, 'variable', SB.VARS.map((n) => opt(n, v)).join(''));
+      case 'var': return sel(P, 'variable', [...new Set([...SB.VARS, ...SB.scan(ws().program).vars, v])].map((n) => opt(n, v)).join(''));
       case 'op': return sel(P, 'compare', SB.OPS.map((n) => opt(n, v)).join(''));
       case 'num': return `<input type="number" step="any" ${P} value="${Number(v) || 0}" aria-label="number">`;
       case 'text': return `<input type="text" ${P} value="${esc(v)}" maxlength="40" aria-label="words to print">`;
@@ -392,13 +395,14 @@
   }
   function programChanged(rerender) {
     if (running) stop();
+    delete ws().pyText; // typed Python no longer matches; it is written afresh from the blocks when needed
     if (rerender) renderProgram();
     renderCode(); save(); refreshSteps();
   }
 
   function onField(e) {
     const t = e.target, el = t.closest('.blk');
-    if (!el) return;
+    if (!el || pyMode()) return;
     const f = findBlock(el.dataset.id);
     if (!f) return;
     if (t.dataset.kp) {
@@ -414,7 +418,7 @@
   progEl.addEventListener('input', onField);
   progEl.addEventListener('click', (e) => {
     const x = e.target.closest('.blk-x');
-    if (!x) return;
+    if (!x || pyMode()) return;
     const f = findBlock(x.closest('.blk').dataset.id);
     if (f) { f.list.splice(f.i, 1); programChanged(true); }
   });
@@ -424,7 +428,7 @@
   const dropLine = document.createElement('div');
   dropLine.className = 'drop-line';
   function onBlkDown(e) {
-    if (e.button || e.target.closest('select,input,.blk-x')) return;
+    if (e.button || pyMode() || e.target.closest('select,input,.blk-x')) return;
     const pal = e.target.closest('.pal-item'), blk = pal ? null : e.target.closest('.blk');
     if (!pal && !blk) return;
     if (blk) e.preventDefault();
@@ -504,7 +508,7 @@
   // keyboard: Enter or Space on a palette button adds the block
   paletteEl.addEventListener('keydown', (e) => {
     const pal = e.target.closest('.pal-item');
-    if (pal && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); ws().program.push(SB.B(pal.dataset.type)); programChanged(true); }
+    if (pal && !pyMode() && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); ws().program.push(SB.B(pal.dataset.type)); programChanged(true); }
   });
 
   /* ---------- MicroPython view and output ---------- */
@@ -513,6 +517,9 @@
       (m, c, s, k, n) => (c ? `<span class="c">${esc(c)}</span>` : s ? `<span class="s">${esc(s)}</span>` : k ? `<span class="k">${k}</span>` : n ? `<span class="n">${n}</span>` : esc(m)));
   }
   let codeText = '';
+  const edWrap = $('#edit'), edText = $('#edText'), edHl = $('#edHl'), edGut = $('#edGutter'), edMsg = $('#edMsg');
+  const pyMode = () => store.editor === 'python';
+  let pyLines = {}, pyErr = null, pyTimer = null;
   function renderCode() {
     const lines = SB.generate(ws().program);
     codeText = lines.map((l) => l.t).join('\n') + '\n';
@@ -521,8 +528,9 @@
   function showTab(which) {
     const out = which === 'out';
     $('#tabPy').classList.toggle('on', !out); $('#tabOut').classList.toggle('on', out);
-    pyEl.hidden = out; outEl.hidden = !out;
-    $('#copyBtn').hidden = out;
+    pyEl.hidden = out || pyMode(); edWrap.hidden = out || !pyMode(); outEl.hidden = !out;
+    edMsg.hidden = out || !pyMode() || !edMsg.innerHTML;
+    $('#copyBtn').hidden = out; $('#tidyCodeBtn').hidden = out || !pyMode();
     if (out) { $('#outDot').hidden = true; outEl.scrollTop = outEl.scrollHeight; }
   }
   function log(text, cls) {
@@ -533,11 +541,84 @@
     while (outEl.childNodes.length > 200) outEl.removeChild(outEl.firstChild);
     if (outEl.hidden) $('#outDot').hidden = false; else outEl.scrollTop = outEl.scrollHeight;
   }
+  /* ---------- Python editor: type MicroPython and the blocks follow ---------- */
+  function showPyMsg(html, cls) {
+    edMsg.className = 'ed-msg' + (cls ? ' ' + cls : '');
+    edMsg.innerHTML = html || '';
+    edMsg.hidden = !html || edWrap.hidden;
+  }
+  function renderEditor() { // repaint the coloured layer and the line numbers behind the text box
+    const lines = edText.value.split('\n');
+    edHl.innerHTML = lines.map((t, i) => `<div class="l${pyErr && pyErr.line === i + 1 ? ' err' : ''}">${hl(t) || '&#8203;'}</div>`).join('');
+    edGut.textContent = lines.map((_, i) => i + 1).join('\n');
+    activeEls = activeEls.filter((el) => el.isConnected);
+  }
+  function applyPy(text) { // read the Python; when it makes sense, rebuild the blocks from it
+    const w = ws(), r = SB.parsePy(text);
+    w.pyText = text;
+    if (r.ok) {
+      pyErr = null; pyLines = r.lines; w.program = r.program;
+      renderProgram(); renderCode();
+      showPyMsg(r.notes.map(esc).join(' '), 'note');
+    } else {
+      pyErr = { line: r.line, msg: r.msg };
+      showPyMsg(`<b>Line ${r.line}:</b> ${esc(r.msg)} <span class="dim">The blocks show the last version that worked.</span>`, 'err');
+    }
+    $('#tidyCodeBtn').disabled = !!pyErr;
+    renderEditor(); save(); refreshSteps();
+  }
+  function loadEditor() { // on entering Python mode, or changing mission while in it
+    const w = ws();
+    if (w.pyText == null) w.pyText = SB.generate(w.program, true).map((l) => l.t).join('\n') + '\n';
+    edText.value = w.pyText;
+    applyPy(w.pyText);
+  }
+  function setEditor(mode, force) {
+    if (mode === store.editor) return;
+    if (mode === 'blocks' && pyErr && !force) { // do not silently throw away half-written code
+      showPyMsg(`<b>Line ${pyErr.line} still has a problem.</b> Blocks can only show code that works. <button type="button" class="btn soft" data-ed="stay">Keep fixing</button> <button type="button" class="btn" data-ed="leave">Switch and lose my changes</button>`, 'err');
+      return;
+    }
+    stop();
+    if (mode === 'blocks' && pyErr) { delete ws().pyText; pyErr = null; }
+    store.editor = mode;
+    showPyMsg('');
+    renderAll();
+  }
+  $('#edBlocks').addEventListener('click', () => setEditor('blocks'));
+  $('#edPython').addEventListener('click', () => setEditor('python'));
+  edMsg.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-ed]');
+    if (!b) return;
+    if (b.dataset.ed === 'leave') setEditor('blocks', true); else { applyPy(edText.value); edText.focus(); }
+  });
+  $('#tidyCodeBtn').addEventListener('click', () => { if (pyErr) return; stop(); delete ws().pyText; loadEditor(); });
+  edText.addEventListener('input', () => {
+    if (running) stop();
+    ws().pyText = edText.value;
+    renderEditor();
+    clearTimeout(pyTimer);
+    pyTimer = setTimeout(() => applyPy(edText.value), 350);
+  });
+  edText.addEventListener('keydown', (e) => {
+    const s = edText.selectionStart, en = edText.selectionEnd, v = edText.value;
+    const put = (t, from) => { edText.setRangeText(t, from == null ? s : from, en, 'end'); edText.dispatchEvent(new Event('input')); };
+    const lineStart = v.lastIndexOf('\n', s - 1) + 1, before = v.slice(lineStart, s);
+    if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); put('    '); }
+    else if (e.key === 'Enter') { // keep the indent, and add a level after a colon
+      e.preventDefault();
+      put('\n' + /^ */.exec(before)[0] + (/:\s*(#.*)?$/.test(before) ? '    ' : ''));
+    } else if (e.key === 'Backspace' && s === en && before && /^ +$/.test(before)) { // step back one level at a time
+      e.preventDefault();
+      put('', s - (((before.length - 1) % 4) + 1));
+    } else if (e.key === 'Escape') edText.blur();
+  });
+
   $('#tabPy').addEventListener('click', () => showTab('py'));
   $('#tabOut').addEventListener('click', () => showTab('out'));
   $('#copyBtn').addEventListener('click', (e) => {
     const btn = e.currentTarget, done = (t) => { btn.textContent = t; setTimeout(() => { btn.textContent = 'Copy code'; }, 1500); };
-    try { navigator.clipboard.writeText(codeText).then(() => done('Copied'), () => done('Select and copy by hand')); }
+    try { navigator.clipboard.writeText(pyMode() ? edText.value : codeText).then(() => done('Copied'), () => done('Select and copy by hand')); }
     catch (err) { done('Select and copy by hand'); }
   });
 
@@ -591,6 +672,7 @@
     const row = progEl.querySelector(`.blk[data-id="${id}"] > .blk-row`);
     if (row) activeEls.push(row);
     pyEl.querySelectorAll(`.ln[data-b="${id}"]`).forEach((el) => activeEls.push(el));
+    if (pyMode() && pyLines[id]) { const ln = edHl.children[pyLines[id] - 1]; if (ln) activeEls.push(ln); }
     activeEls.forEach((el) => el.classList.add('active'));
   }
   function setRunUi() {
@@ -607,7 +689,11 @@
     const w = ws();
     outEl.innerHTML = '';
     if (!powered()) { log('The board has no power, so nothing can run. On the bench, click the computer (USB cable) or the 9V battery to plug it in.', 'warn'); showTab('out'); return; }
-    if (!w.program.length) { log('Your program is empty. Drag some blocks in first.', 'warn'); showTab('out'); return; }
+    if (pyMode()) { // make sure the blocks match what has just been typed
+      clearTimeout(pyTimer); applyPy(edText.value);
+      if (pyErr) { log(`Your Python has a problem on line ${pyErr.line}, so it cannot run yet. ${pyErr.msg}`, 'warn'); showTab('out'); return; }
+    }
+    if (!w.program.length) { log(pyMode() ? 'Your program does not do anything yet. Type some code first.' : 'Your program is empty. Drag some blocks in first.', 'warn'); showTab('out'); return; }
     const issues = SB.benchIssues(w.bench, w.program);
     if (issues.length) { log('Bench check found something to fix:', 'warn'); issues.forEach((i) => log('• ' + i, 'warn')); showTab('out'); }
     else log('Bench check passed. Running your program.', 'ok');
@@ -761,11 +847,12 @@
         w.bench = SB.missionBench(m);
         w.bench.wires = m.wiring.map(([part, term, pin]) => ({ part, term, pin }));
         w.program = m.solution();
+        delete w.pyText;
         w.power = { usb: true, batt: false };
         SB.tidy(w.bench);
         return renderAll();
       case 'clearBench': stop(); w.bench = { parts: [], wires: [] }; return renderAll();
-      case 'clearProg': stop(); w.program = []; return renderAll();
+      case 'clearProg': stop(); w.program = []; delete w.pyText; return renderAll();
     }
   });
   function goMission(i) { stop(); store.mi = clamp(i, 0, SB.MISSIONS.length - 1); renderAll(); }
@@ -778,7 +865,12 @@
     $('#modeMission').classList.toggle('on', store.mode === 'mission');
     $('#modeFree').classList.toggle('on', store.mode === 'free');
     document.body.classList.toggle('mode-free', store.mode === 'free');
-    renderProgram(); renderCode(); renderPanel(); showTab('py');
+    document.body.classList.toggle('ed-python', pyMode());
+    $('#edBlocks').classList.toggle('on', !pyMode());
+    $('#edPython').classList.toggle('on', pyMode());
+    renderProgram(); renderCode();
+    if (pyMode()) loadEditor();
+    renderPanel(); showTab('py');
     outEl.innerHTML = '';
     save(); dirty();
   }

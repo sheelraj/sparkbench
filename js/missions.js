@@ -11,6 +11,8 @@
   const looped = (c) => SB.flatIn(c.program, 'forever');
   const has = (list, type, test) => list.some((b) => b.type === type && (!test || test(b.f, b)));
   const count = (list, type) => list.filter((b) => b.type === type).length;
+  // a knob and a light sensor are read the same way, so either block counts for an analog pin
+  const analog = (v, pin) => (v.k === 'knob' || v.k === 'light') && v.pin === pin;
   const usesValue = (b, k) => SB.valuesOf(b).some((v) => v.k === k);
 
   /* Counts real blinks: the light has to stay on, and stay off, long enough to see. */
@@ -106,7 +108,7 @@
         ...ledWire('led', 'blue LED', 'D9'),
         ...powerWires('knob', 'knob'),
         { text: 'Wire the knob’s OUT leg to analog pin A0.', hint: 'Analog pins measure how much. They are on the bottom edge, marked A0 to A5.', check: (c) => wire(c, 'knob', 'out') === 'A0' },
-        { text: 'Program it: forever, set pin D9 brightness to the knob on A0.', hint: 'Drag in “set brightness”. In its value box, change “number” to “knob on”.', check: (c) => has(looped(c), 'brightness', (f) => f.pin === 'D9' && f.value.k === 'knob' && f.value.pin === 'A0') },
+        { text: 'Program it: forever, set pin D9 brightness to the knob on A0.', hint: 'Drag in “set brightness”. In its value box, change “number” to “knob on”.', check: (c) => has(looped(c), 'brightness', (f) => f.pin === 'D9' && analog(f.value, 'A0')) },
         { text: 'Press Run and slide the knob all the way down, then all the way up.', hint: 'Drag the slider under the knob. The LED should fade with it.', check: (c) => c.got.low && c.got.high },
       ],
       observe(o) {
@@ -125,7 +127,7 @@
         ...ledWire('led', 'yellow LED', 'D9'),
         ...powerWires('light', 'light sensor'),
         { text: 'Wire the light sensor’s OUT leg to A1.', hint: 'Careful: this mission uses A1, not A0.', check: (c) => wire(c, 'light', 'out') === 'A1' },
-        { text: 'Program it: forever, if light on A1 < 40, turn D9 ON. Else turn D9 OFF.', hint: 'In the “if” block, change the question to “compare”. Then set the left side to “light on” A1 and the right side to 40.', check: (c) => has(looped(c), 'if', (f, b) => f.cond.k === 'cmp' && SB.valuesOf(b).some((v) => v.k === 'light' && v.pin === 'A1')) && has(all(c), 'pin_on', (f) => f.pin === 'D9' && f.state === 'on') && has(all(c), 'pin_on', (f) => f.pin === 'D9' && f.state === 'off') },
+        { text: 'Program it: forever, if light on A1 < 40, turn D9 ON. Else turn D9 OFF.', hint: 'In the “if” block, change the question to “compare”. Then set the left side to “light on” A1 and the right side to 40.', check: (c) => has(looped(c), 'if', (f, b) => f.cond.k === 'cmp' && SB.valuesOf(b).some((v) => analog(v, 'A1'))) && has(all(c), 'pin_on', (f) => f.pin === 'D9' && f.state === 'on') && has(all(c), 'pin_on', (f) => f.pin === 'D9' && f.state === 'off') },
         { text: 'Press Run. Slide the sensor to dark, then to bright.', hint: 'The LED should be on in the dark and off in the light.', check: (c) => c.got.dark && c.got.bright },
       ],
       observe(o) {
@@ -227,7 +229,7 @@
     },
     dimmer: {
       4: (c) => {
-        const A = all(c), ok = (f) => f.pin === 'D9' && f.value.k === 'knob' && f.value.pin === 'A0';
+        const A = all(c), ok = (f) => f.pin === 'D9' && analog(f.value, 'A0');
         if (!has(A, 'brightness')) return 'Add a “set brightness” block.';
         if (!has(A, 'brightness', (f) => f.pin === 'D9')) return 'Set the pin in the brightness block to D9.';
         if (!has(A, 'brightness', ok)) return 'In the brightness block, change “number” to “knob on” and pick A0.';
@@ -236,7 +238,7 @@
       },
     },
     night: {
-      4: (c) => ifNeed(c, (f, b) => f.cond.k === 'cmp' && SB.valuesOf(b).some((v) => v.k === 'light' && v.pin === 'A1'), '“compare”, with “light on” A1 on the left')
+      4: (c) => ifNeed(c, (f, b) => f.cond.k === 'cmp' && SB.valuesOf(b).some((v) => analog(v, 'A1')), '“compare”, with “light on” A1 on the left')
         || (!onOff(all(c), 'D9', 'on') ? 'Add “turn pin D9 ON” in the top gap of the “if” block.' : null)
         || (!onOff(all(c), 'D9', 'off') ? 'Add “turn pin D9 OFF” in the else gap.' : null),
     },
