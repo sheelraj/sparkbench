@@ -282,16 +282,19 @@ body.max-bench.mode-free .tour-card { left: 130px; }
 .tab-act:disabled { opacity: .45; cursor: default; }
 
 /* Python editor: a see-through text box on top of a coloured copy of the same text */
-.editor { flex: 1; min-height: 0; overflow: auto; display: flex; align-items: flex-start; font: 13px/1.6 var(--f-mono); color: #d7e0ea; }
+/* The line height is a whole number of pixels on purpose. Safari rounds a text box's line height but not a div's,
+   so a fractional value (13px x 1.6 = 20.8px) makes the cursor drift further from the text on every line. */
+.editor { flex: 1; min-height: 0; overflow: auto; display: flex; align-items: flex-start; font: 13px/21px var(--f-mono); color: #d7e0ea; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .ed-gutter { flex: none; position: sticky; left: 0; z-index: 1; min-width: 38px; padding: 10px 8px 10px 6px; text-align: right; white-space: pre; color: #56687b; background: var(--code-bg); user-select: none; }
 .ed-main { position: relative; flex: 1; width: max-content; min-width: 0; }
-.ed-hl, .ed-main textarea { margin: 0; padding: 10px 14px 10px 4px; border: 0; font: inherit; white-space: pre; tab-size: 4; letter-spacing: 0; }
+.ed-gutter, .ed-hl, .ed-main textarea { font: 13px/21px var(--f-mono); font-variant-ligatures: none; font-kerning: none; letter-spacing: 0; word-spacing: 0; }
+.ed-hl, .ed-main textarea { margin: 0; padding: 10px 14px 10px 4px; border: 0; border-radius: 0; box-sizing: border-box; white-space: pre; tab-size: 4; -moz-tab-size: 4; text-indent: 0; text-align: left; }
 .ed-hl { min-width: max-content; min-height: 120px; pointer-events: none; }
-.ed-hl .l { min-height: 1.6em; }
+.ed-hl .l { height: 21px; }
 .ed-hl .l.err { background: rgba(229, 72, 61, .32); box-shadow: inset 3px 0 0 #ff6b5e; }
 .ed-hl .l.active { background: rgba(255, 106, 19, .32); }
-.ed-hl .k { color: #ff9d5c; } .ed-hl .s { color: #9be28c; } .ed-hl .n { color: #7cc7ff; } .ed-hl .c { color: #7d90a5; font-style: italic; }
-.ed-main textarea { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; overflow: hidden; background: transparent; color: transparent; caret-color: #fff; outline: none; }
+.ed-hl .k { color: #ff9d5c; } .ed-hl .s { color: #9be28c; } .ed-hl .n { color: #7cc7ff; } .ed-hl .c { color: #7d90a5; } /* no italics: a slanted face can shift the text off the cursor */
+.ed-main textarea { position: absolute; left: 0; top: 0; width: 100%; height: 100%; resize: none; overflow: hidden; background: transparent; color: transparent; -webkit-text-fill-color: transparent; caret-color: #fff; outline: none; appearance: none; -webkit-appearance: none; }
 .ed-main textarea::selection { background: rgba(124, 199, 255, .35); }
 .ed-msg { flex: none; padding: 8px 12px; font-size: 13.5px; line-height: 1.4; }
 .ed-msg.err { background: #4a1714; color: #ffd9d4; border-top: 2px solid #ff6b5e; }
