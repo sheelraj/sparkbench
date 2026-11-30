@@ -4,7 +4,7 @@ A browser app where kids wire up an Arduino-style board, program it with drag-an
 
 ## What is in it
 
-- **Workbench** – an UNO-style board on a cutting mat. Click a leg on a part, then a pin on the board, to run a wire. Click a wire to remove it. Parts can be dragged around.
+- **Workbench** – a realistically drawn board on a cutting mat, laid out like an UNO R4 WiFi (USB-C, LED matrix, Wi-Fi module). No logos or brand names are used. Click a leg on a part, then a pin on the board, to run a wire. Click a wire to remove it. Parts can be dragged around.
 - **Tidy up** – one button moves each part next to the pins it uses, turns it around if that untangles its legs, and switches GND wires to the nearest GND pin, so wires cross as little as possible. Wires that must reach the far edge of the board run around its side.
 - **8 parts** – LED (four colours), button, buzzer, knob, light sensor, servo, distance sensor, motion sensor. Sensors have sliders or press-and-hold controls so kids can test their code.
 - **Blocks** – loops, if/else, wait, lights, brightness, sound, servo, print and variables. Drag them from the list, or click one to add it at the end. Drag a block out of the program to delete it.
@@ -35,7 +35,8 @@ Every later commit to `main` updates the live site.
 | --- | --- |
 | `index.html` | Page layout |
 | `css/style.css` | All styling |
-| `js/parts.js` | Board geometry, pin positions, part drawings |
+| `js/parts.js` | Board geometry, pin positions, part sizes and legs, Tidy up |
+| `js/art.js` | The drawings: the board and every part, as SVG |
 | `js/blocks.js` | Block definitions and the MicroPython generator |
 | `js/sim.js` | Pin states, how parts react, wiring checks, the block runner |
 | `js/missions.js` | The guided missions |
@@ -51,7 +52,7 @@ Add an entry to `SB.BLOCKS` in `js/blocks.js`, a `case` for it in `SB.generate` 
 
 ### Adding a part
 
-Add an entry to `SB.PARTS` in `js/parts.js` (size, legs, drawing), teach `SB.view` and `SB.benchIssues` in `js/sim.js` about it, and add it to the `DRAWER` list in `js/app.js`.
+Add an entry to `SB.PARTS` in `js/parts.js` (size, legs), draw it in `js/art.js`, teach `SB.view` and `SB.benchIssues` in `js/sim.js` about it, and add it to the `DRAWER` list in `js/app.js`.
 
 ## Using the code on a real board
 

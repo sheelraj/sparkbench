@@ -48,16 +48,19 @@
   }
   function renderBench() {
     const b = ws().bench;
-    let s = SB.drawBoard(hw);
+    let s = SB.DEFS + SB.drawBoard(hw, running);
     b.parts.forEach((p) => {
       const d = SB.PARTS[p.type], v = SB.view(b, hw, p), fl = SB.isFlipped(p);
       if (p.type === 'servo') v.shown = shown[p.id] || 0;
       s += `<g transform="translate(${p.x} ${p.y})" class="part" data-act="part" data-part="${p.id}">`;
-      d.terms.forEach((t) => { const tx = SB.termX(p, t); s += `<line x1="${tx}" y1="${fl ? 0 : d.h}" x2="${tx}" y2="${fl ? -12 : d.h + 12}" class="leg"/>`; });
-      s += `<rect width="${d.w}" height="${d.h}" rx="10" class="card"/>`;
-      s += `<text x="${d.w / 2}" y="${fl ? d.h - 5 : 13}" text-anchor="middle" class="p-name">${esc(d.name(p))}</text>`;
-      d.terms.forEach((t) => { s += `<text x="${SB.termX(p, t)}" y="${fl ? 11 : d.h - 4}" text-anchor="middle" class="p-term">${t.label}</text>`; });
-      s += d.draw(p, v);
+      s += `<rect width="${d.w}" height="${d.h}" fill="transparent"/>`; // grab area
+      // The artwork is drawn legs-down; flip it to face the board and mirror it if Tidy up turned the part around.
+      s += `<g transform="translate(${d.w / 2} ${d.h / 2}) scale(${p.mirror ? -1 : 1} ${fl ? -1 : 1}) translate(${-d.w / 2} ${-d.h / 2})">`;
+      d.terms.forEach((t) => { s += `<line x1="${t.x}" y1="${d.h - 1}" x2="${t.x}" y2="${d.h + 12}" class="leg"/>`; });
+      s += d.art(p, v) + '</g>';
+      if (d.ui) s += d.ui(p, v, fl);
+      s += `<text x="${d.w / 2}" y="${fl ? d.h + 14 : -5}" text-anchor="middle" class="p-name">${esc(d.name(p))}</text>`;
+      d.terms.forEach((t) => { if (t.label) s += `<text x="${SB.termX(p, t) + (t.dx || 0) * (p.mirror ? -1 : 1)}" y="${fl ? 19 : d.h - 15}" text-anchor="middle" class="p-term">${t.label}</text>`; });
       if (store.mode === 'free') s += `<g data-act="delpart" data-part="${p.id}" class="del"><title>Remove part</title><circle cx="${d.w - 3}" cy="3" r="9"/><path d="M${d.w - 7} -1l8 8m0-8l-8 8"/></g>`;
       s += '</g>';
     });
@@ -160,7 +163,7 @@
       if (!p) return;
       const d = SB.PARTS[p.type];
       p.x = Math.round(clamp(pt.x - gesture.dx, 4, SB.VIEW.w - d.w - 4));
-      p.y = Math.round(clamp(pt.y - gesture.dy, 16, SB.VIEW.h - d.h - 50));
+      p.y = Math.round(clamp(pt.y - gesture.dy, 16, SB.VIEW.h - d.h - 62));
       dirty();
     }
   });
@@ -501,7 +504,7 @@
     mem = {};
     audioStart();
     const r = (runner = new SB.Runner(SB.clone(w.program), hw, { onBlock: highlight }));
-    running = true; setRunUi();
+    running = true; setRunUi(); dirty();
     r.run().then((res) => {
       if (runner !== r) return;
       if (res === 'done') { log('Program finished. Put your blocks inside “repeat forever” to keep it going.', 'ok'); runner = null; running = false; hw.silence(); highlight(null); setRunUi(); dirty(); }
