@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Fredoka:wght@500;600&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=8">
+<link rel="stylesheet" href="css/style.css?v=9">
 </head>
 <body>
 <header class="top">
@@ -32,6 +32,7 @@
     <div class="bench-wrap">
       <svg id="bench" viewBox="0 0 760 640" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Workbench with an UNO-style board and parts"></svg>
       <button type="button" id="tidyBtn" class="bench-btn" title="Move parts next to their pins so wires cross less" hidden>Tidy up</button>
+      <button type="button" class="expand-btn" data-expand="bench" aria-pressed="false"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path class="i-out" d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path class="i-in" d="M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Expand</span></button>
       <div id="tourCard" class="tour-card" hidden></div>
       <div id="benchHint" class="bench-hint"></div>
     </div>
@@ -42,6 +43,7 @@
     <div class="blocks">
       <div id="palette" aria-label="Blocks to use"></div>
       <div id="program" aria-label="Your program"></div>
+      <button type="button" class="expand-btn" data-expand="blocks" aria-pressed="false"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path class="i-out" d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path class="i-in" d="M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Expand</span></button>
     </div>
     <div class="code">
       <div class="tabs">
@@ -56,11 +58,11 @@
   </section>
 </main>
 
-<script src="js/parts.js?v=8"></script>
-<script src="js/art.js?v=8"></script>
-<script src="js/blocks.js?v=8"></script>
-<script src="js/sim.js?v=8"></script>
-<script src="js/missions.js?v=8"></script>
-<script src="js/app.js?v=8"></script>
+<script src="js/parts.js?v=9"></script>
+<script src="js/art.js?v=9"></script>
+<script src="js/blocks.js?v=9"></script>
+<script src="js/sim.js?v=9"></script>
+<script src="js/missions.js?v=9"></script>
+<script src="js/app.js?v=9"></script>
 </body>
 </html>

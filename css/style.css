@@ -76,6 +76,24 @@ p { margin: 0; }
   position: absolute; left: 10px; bottom: 10px; width: fit-content; max-width: calc(100% - 120px);
   background: rgba(8, 28, 23, .78); color: #fff; font-size: 13px; padding: 5px 10px; border-radius: 8px; pointer-events: none;
 }
+/* Expand: one panel takes the whole window under the top bar. Run stays reachable in the bar. */
+.expand-btn {
+  position: absolute; right: 10px; top: 10px; z-index: 2; display: inline-flex; align-items: center; gap: 6px;
+  border: 0; border-radius: 9px; padding: 6px 10px; background: #fff; color: var(--ink); font-weight: 700; font-size: 13.5px;
+  box-shadow: 0 2px 0 rgba(0,0,0,.3);
+}
+.expand-btn:hover { background: #ffe9db; }
+.expand-btn .i-in, .expand-btn[aria-pressed="true"] .i-out { display: none; }
+.expand-btn[aria-pressed="true"] .i-in { display: inline; }
+.blocks { position: relative; }
+.blocks .expand-btn { box-shadow: 0 0 0 1.5px var(--line); }
+.blocks #program { padding-top: 48px; }
+body.max-bench .app, body.max-blocks .app { grid-template-columns: minmax(0, 1fr); }
+body.max-bench .right, body.max-bench .panel { display: none; }
+body.max-bench .bench-wrap { flex: 1; aspect-ratio: auto; min-height: 60vh; }
+body.max-blocks .left, body.max-blocks .code { display: none; }
+body.max-blocks .right { grid-template-rows: minmax(0, 1fr); }
+body.max-blocks .blocks { height: auto; min-height: 60vh; }
 .bench-btn {
   position: absolute; right: 10px; bottom: 10px; border: 0; border-radius: 9px; padding: 6px 12px;
   background: #fff; color: var(--ink); font-weight: 700; font-size: 14px; box-shadow: 0 2px 0 rgba(0,0,0,.35);

@@ -210,6 +210,21 @@
   }
   $('#tidyBtn').addEventListener('click', tidy);
 
+  /* ---------- expand a panel to fill the window ---------- */
+  function setExpanded(which) { // 'bench', 'blocks' or null
+    document.body.classList.toggle('max-bench', which === 'bench');
+    document.body.classList.toggle('max-blocks', which === 'blocks');
+    document.querySelectorAll('.expand-btn').forEach((btn) => {
+      const on = btn.dataset.expand === which;
+      btn.setAttribute('aria-pressed', on);
+      btn.querySelector('span').textContent = on ? 'Shrink' : 'Expand';
+      btn.title = on ? 'Back to the normal view (Esc)' : 'Fill the window';
+    });
+  }
+  document.querySelectorAll('.expand-btn').forEach((btn) => btn.addEventListener('click', () =>
+    setExpanded(btn.getAttribute('aria-pressed') === 'true' ? null : btn.dataset.expand)));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.target.closest('input, select')) setExpanded(null); });
+
   /* ---------- tour ---------- */
   function showTour() {
     tourCard.hidden = !tourOn;
