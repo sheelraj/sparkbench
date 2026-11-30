@@ -202,8 +202,8 @@
 
   /* ---- the board: UNO R4 WiFi style layout ---- */
   SB.TOUR = {
-    usb: { t: 'USB-C port', d: 'Plugs into your computer. It carries power and your program to the board.', r: [-10, 44, 38, 36] },
-    jack: { t: 'Power jack', d: 'For a battery pack or wall adapter when the board is not plugged into a computer.', r: [-10, 146, 50, 48] },
+    usb: { t: 'USB-C port', d: 'Plugs into your computer. The cable carries power and your program to the board.', r: [-10, 44, 38, 36] },
+    jack: { t: 'Power jack', d: 'For a battery or wall adapter, so the board can run on its own, away from the computer.', r: [-10, 146, 50, 48] },
     reset: { t: 'Reset button', d: 'Starts your program again from the top.', r: [3, 7, 30, 30] },
     chip: { t: 'Microcontroller', d: 'The tiny computer that runs your code, one line at a time.', r: [142, 122, 42, 42] },
     wifi: { t: 'Wi-Fi and Bluetooth module', d: 'A second chip under a metal cover. It lets the board talk to phones and the internet without wires.', r: [58, 102, 80, 60] },
@@ -214,9 +214,36 @@
     analog: { t: 'Analog pins A0–A5', d: 'These measure how much, not just on or off. Knobs and light sensors plug in here.', r: [220, 172, 136, 42] },
   };
 
+  /* ---- power: a computer on a USB-C cable, and a 9V battery on the barrel jack ----
+     power = { usb: bool, batt: bool }. Each one is clickable to plug it in or pull it out. */
+  SB.drawPower = function (power) {
+    const any = power.usb || power.batt;
+    const usbY = BOARD.y + 62 * K, jackY = BOARD.y + 170 * K, portX = BOARD.x - 6 * K, jackX = BOARD.x - 8 * K;
+    const dev = (k, on, body, label) => `<g class="power-dev${on ? ' on' : ''}${any ? '' : ' ask'}" data-act="power" data-k="${k}"><title>${on ? 'Click to unplug' : 'Click to plug in'}</title>${body}` +
+      `<text x="48" y="${label.y}" text-anchor="middle" class="p-name">${label.t}</text><text x="48" y="${label.y + 11}" text-anchor="middle" class="p-tip">${on ? 'plugged in' : 'click to plug in'}</text></g>`;
+    // computer: a small laptop with code on its screen
+    const px = power.usb ? portX - 20 : portX - 46; // where the plug sits
+    let usb = `<path d="M84 ${usbY + 14}C104 ${usbY + 14} ${px - 22} ${usbY} ${px} ${usbY}" fill="none" stroke="#0c0d0f" stroke-width="5.500" stroke-linecap="round"/><path d="M84 ${usbY + 14}C104 ${usbY + 14} ${px - 22} ${usbY} ${px} ${usbY}" fill="none" stroke="#3a3f47" stroke-width="3" stroke-linecap="round"/>` +
+      `<rect x="${px - 2}" y="${usbY - 8}" width="16" height="16" rx="3.500" fill="#2b2f35"/><rect x="${px + 13}" y="${usbY - 5.500}" width="9" height="11" rx="3" fill="url(#sbMetal)" stroke="#6b7580" stroke-width=".8"/>` +
+      `<rect x="13" y="${usbY - 37}" width="70" height="48" rx="4" fill="#000" opacity=".25"/><rect x="12" y="${usbY - 40}" width="70" height="48" rx="4" fill="#2b3138"/>` +
+      `<rect x="16" y="${usbY - 36}" width="62" height="40" rx="2" fill="${power.usb ? '#101820' : '#1b2026'}"/>` +
+      (power.usb ? [[20, 0, 22, '#ff9d5c'], [26, 7, 30, '#7cc7ff'], [26, 14, 18, '#9be28c'], [20, 21, 26, '#ff9d5c'], [26, 28, 34, '#d7e0ea']].map(([x, dy, w, c]) => `<rect x="${x}" y="${usbY - 31 + dy}" width="${w}" height="3" rx="1.5" fill="${c}"/>`).join('') : '') +
+      `<path d="M4 ${usbY + 8}h86l4 9a3 3 0 0 1-3 4H3a3 3 0 0 1-3-4z" fill="url(#sbMetal)" stroke="#6b7580" stroke-width=".8"/><rect x="36" y="${usbY + 13}" width="22" height="4" rx="2" fill="#aab3bd"/>`;
+    // 9V battery with a snap clip and a barrel plug
+    const bx = power.batt ? jackX - 24 : jackX - 50, by = jackY;
+    let batt = `<path d="M60 ${by - 30}C84 ${by - 30} ${bx - 24} ${by - 2} ${bx} ${by - 2}" fill="none" stroke="#b3261e" stroke-width="2.600" stroke-linecap="round"/><path d="M60 ${by - 26}C82 ${by - 26} ${bx - 24} ${by + 2} ${bx} ${by + 2}" fill="none" stroke="#111315" stroke-width="2.600" stroke-linecap="round"/>` +
+      `<rect x="${bx - 2}" y="${by - 7}" width="18" height="14" rx="3" fill="#17191c"/><rect x="${bx + 15}" y="${by - 4}" width="11" height="8" rx="1.5" fill="url(#sbMetal)" stroke="#6b7580" stroke-width=".8"/>` +
+      `<rect x="29" y="${by - 21}" width="42" height="66" rx="5" fill="#000" opacity=".28"/>` +
+      `<rect x="27" y="${by - 24}" width="42" height="66" rx="5" fill="#16181b"/><path d="M27 ${by - 2}v-17a5 5 0 0 1 5-5h32a5 5 0 0 1 5 5v17z" fill="#d98b2b"/><rect x="27" y="${by - 4}" width="42" height="3" fill="#f3c06a"/>` +
+      `<rect x="32" y="${by - 24}" width="5" height="66" fill="#fff" opacity=".1"/>` +
+      `<path d="M41 ${by + 14}v10M36 ${by + 19}h10M52 ${by + 19}h9" stroke="#d98b2b" stroke-width="1.800" stroke-linecap="round" opacity=".9"/>` +
+      `<rect x="29" y="${by - 36}" width="38" height="11" rx="3" fill="#24272c"/><circle cx="39" cy="${by - 30.500}" r="4" fill="url(#sbMetal)"/><circle cx="57" cy="${by - 30.500}" r="4.800" fill="url(#sbMetal)"/>`;
+    return dev('usb', power.usb, usb, { y: usbY + 37, t: 'Computer (USB)' }) + dev('batt', power.batt, batt, { y: by + 58, t: '9V battery' });
+  };
+
   const HEART = ['...XX..XX...', '..XXXXXXXX..', '..XXXXXXXX..', '..XXXXXXXX..', '...XXXXXX...', '....XXXX....', '.....XX.....', '............'];
 
-  SB.drawBoard = function (hw, running) {
+  SB.drawBoard = function (hw, running, powered) {
     const W = 360, H = 216, l13 = hw ? hw.level('D13') : 0;
     let s = `<g transform="translate(${BOARD.x} ${BOARD.y}) scale(${K})">`;
     s += `<rect x="2" y="7" width="${W}" height="${H}" rx="12" fill="#000" opacity=".3"/>`;
@@ -235,7 +262,8 @@
     // built-in LED "L" and power LED
     if (l13 > 0.02) s += `<circle cx="43" cy="59" r="11" fill="#ffb81f" opacity="${(0.6 * l13).toFixed(2)}"/>`;
     s += `<rect x="38" y="56" width="10" height="6" rx="1.2" fill="${l13 > 0.05 ? '#ffe89a' : '#7a6420'}" stroke="#cfd6de" stroke-width=".6"/><text x="52" y="62.500" class="b-lab">L</text>`;
-    s += `<circle cx="43" cy="71" r="7" fill="#35d07f" opacity=".35"/><rect x="38" y="68" width="10" height="6" rx="1.2" fill="#7df0b0" stroke="#cfd6de" stroke-width=".6"/><text x="52" y="74.500" class="b-lab">ON</text>`;
+    // the ON light only glows when the board has power
+    s += (powered ? `<circle cx="43" cy="71" r="7" fill="#35d07f" opacity=".35"/>` : '') + `<rect x="38" y="68" width="10" height="6" rx="1.2" fill="${powered ? '#7df0b0' : '#255c40'}" stroke="#cfd6de" stroke-width=".6"/><text x="52" y="74.500" class="b-lab">ON</text>`;
     s += `<text x="66" y="86" class="b-name">UNO-style board</text><text x="66" y="96" class="b-sub">runs MicroPython</text>`;
     // Wi-Fi module: antenna strip and metal shield
     s += `<rect x="63" y="108" width="72" height="52" rx="2" fill="#000" opacity=".25"/><rect x="62" y="106" width="19" height="52" fill="#16181b"/>` +

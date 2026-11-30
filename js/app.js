@@ -10,7 +10,7 @@
 
   /* ---------- saved state ---------- */
   const KEY = 'sparkbench.v1';
-  let store = { mode: 'mission', mi: 0, done: {}, free: null, m: {} };
+  let store = { mode: 'mission', mi: 0, done: {}, free: null, m: {}, power: { usb: false, batt: false } };
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (raw && raw.m && typeof raw.mi === 'number') store = Object.assign(store, raw);
@@ -22,6 +22,8 @@
     saveTimer = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* ignore */ } }, 300);
   }
 
+  if (!store.power || typeof store.power !== 'object') store.power = { usb: false, batt: false };
+  const powered = () => !!(store.power.usb || store.power.batt);
   const mission = () => (store.mode === 'mission' ? SB.MISSIONS[store.mi] : null);
   function ws() {
     if (store.mode === 'free') return store.free || (store.free = { bench: { parts: [], wires: [] }, program: [], got: {} });
@@ -48,7 +50,7 @@
   }
   function renderBench() {
     const b = ws().bench;
-    let s = SB.DEFS + SB.drawBoard(hw, running);
+    let s = SB.DEFS + SB.drawBoard(hw, running, powered()) + SB.drawPower(store.power);
     b.parts.forEach((p) => {
       const d = SB.PARTS[p.type], v = SB.view(b, hw, p), fl = SB.isFlipped(p);
       if (p.type === 'servo') v.shown = shown[p.id] || 0;
@@ -100,6 +102,7 @@
     svg.classList.toggle('arm-pins', !!pending && pending.kind === 'term');
     svg.classList.toggle('arm-terms', !!pending && pending.kind === 'pin');
     hintEl.textContent = tourOn ? 'Click a number to learn about that part of the board.'
+      : !powered() && !pending ? 'The board has no power. Click the computer or the battery to plug it in.'
       : pending ? (pending.kind === 'term' ? 'Now click a pin on the board to finish the wire.' : 'Now click a leg on a part to finish the wire.')
       : b.parts.length ? 'Click a leg, then a board pin, to add a wire. Click a wire to remove it.'
       : store.mode === 'free' ? 'Add parts from the drawer below.' : 'No parts needed for this one. The board has its own light.';
@@ -134,6 +137,13 @@
     e.preventDefault();
     const act = el.dataset.act, part = el.dataset.part && bench.parts.find((p) => p.id === el.dataset.part);
     if (act === 'tour') { tourKey = el.dataset.k; showTour(); }
+    else if (act === 'power') {
+      const k = el.dataset.k;
+      store.power[k] = !store.power[k];
+      pending = null;
+      if (running && !powered()) { stop(); log('The board lost power, so the program stopped.', 'warn'); showTab('out'); }
+      benchChanged();
+    }
     else if (act === 'term' || act === 'pin') {
       const here = endOf(el);
       if (pending && pending.kind !== here.kind) { link(pending, here); pending = null; }
@@ -497,10 +507,12 @@
     stop();
     const w = ws();
     outEl.innerHTML = '';
+    if (!powered()) { log('The board has no power, so nothing can run. On the bench, click the computer (USB cable) or the 9V battery to plug it in.', 'warn'); showTab('out'); return; }
     if (!w.program.length) { log('Your program is empty. Drag some blocks in first.', 'warn'); showTab('out'); return; }
     const issues = SB.benchIssues(w.bench, w.program);
     if (issues.length) { log('Bench check found something to fix:', 'warn'); issues.forEach((i) => log('• ' + i, 'warn')); showTab('out'); }
     else log('Bench check passed. Running your program.', 'ok');
+    if (!store.power.usb) log('Running on battery power. On a real board the program must already have been sent over USB.', 'ok');
     mem = {};
     audioStart();
     const r = (runner = new SB.Runner(SB.clone(w.program), hw, { onBlock: highlight }));
@@ -538,7 +550,7 @@
   function refreshSteps() {
     const m = mission();
     if (!m) return;
-    const w = ws(), ctx = { bench: w.bench, program: w.program, got: w.got };
+    const w = ws(), ctx = { bench: w.bench, program: w.program, got: w.got, power: powered() };
     const els = panel.querySelectorAll('.step');
     let n = 0;
     m.steps.forEach((s, i) => {
@@ -594,6 +606,7 @@
         w.bench = SB.missionBench(m);
         w.bench.wires = m.wiring.map(([part, term, pin]) => ({ part, term, pin }));
         w.program = m.solution();
+        store.power.usb = true;
         SB.tidy(w.bench);
         return renderAll();
       case 'clearBench': stop(); w.bench = { parts: [], wires: [] }; return renderAll();

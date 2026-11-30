@@ -128,6 +128,10 @@ p { margin: 0; }
 .pinhit.pend .ring, .arm-pins .pinhit .ring { stroke: var(--accent); animation: pulse 1s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .35; } }
 
+.power-dev { cursor: pointer; opacity: .62; }
+.power-dev.on { opacity: 1; }
+.power-dev:hover { opacity: 1; }
+.power-dev.ask { animation: pulse 1.4s ease-in-out infinite; }
 .tour-spot { cursor: pointer; }
 .tour-spot rect { fill: rgba(255,106,19,.14); stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 4; }
 .tour-spot.on rect { fill: rgba(255,106,19,.42); }
