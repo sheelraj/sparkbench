@@ -187,7 +187,7 @@
   SB.tidy = function (bench) {
     const rows = { top: [], bot: [] };
     bench.parts.forEach((p) => {
-      const def = SB.PARTS[p.type], ws = bench.wires.filter((w) => w.part === p.id);
+      const def = SB.PARTS[p.type], ws = bench.wires.filter((w) => w.part === p.id && w.pin); // wires to the board; leg-to-leg wires just follow along
       const side = (w) => SB.PINS[w.pin].side;
       const sig = ws.filter((w) => SB.PINS[w.pin].net !== 'GND');
       const nTop = sig.filter((w) => side(w) === 'top').length, nBot = sig.length - nTop;

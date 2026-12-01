@@ -4,14 +4,55 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
   /* ---- reading the bench ---- */
-  const pinOf = (SB.pinOf = (bench, partId, term) => {
-    const w = bench.wires.find((w) => w.part === partId && w.term === term);
-    return w ? w.pin : null;
+  /* A wire joins a part's leg either to a board pin ({part, term, pin}) or to another leg ({part, term, to: {part, term}}).
+     Everything joined together by wires is one "net". nets() works them out:
+       of(part, term) / pin(boardPin)  ->  the net that leg or pin is on, or null if nothing is wired to it
+       a net is { gnd, power, pins, terms }: a GND pin id if it reaches ground, a power pin id if it reaches 5V or 3V3,
+       the numbered board pins on it, and the legs on it.
+     With live = true a button that is being pressed joins its two legs, so it can switch other parts on and off.
+     With live = 'closed' every button counts as pressed: that shows where electricity could go, for checking the wiring. */
+  function nets(bench, live) {
+    const parent = {}, first = {};
+    const node = (k) => (k in parent ? k : (parent[k] = k));
+    const find = (k) => { while (parent[k] !== k) { parent[k] = parent[parent[k]]; k = parent[k]; } return k; };
+    const join = (a, b) => { a = find(node(a)); b = find(node(b)); if (a !== b) parent[a] = b; };
+    const T = (part, term) => 'T|' + part + '|' + term;
+    const P = (pin) => { const n = SB.PINS[pin].net; return n === 'GND' || n === '5V' || n === '3V3' ? 'N|' + n : 'P|' + pin; };
+    bench.wires.forEach((w) => {
+      if (w.pin) {
+        if (!SB.PINS[w.pin]) return;
+        const k = P(w.pin);
+        if (!first[k]) first[k] = w.pin;
+        join(T(w.part, w.term), k);
+      } else if (w.to) join(T(w.part, w.term), T(w.to.part, w.to.term));
+    });
+    if (live) bench.parts.forEach((p) => { if (p.type === 'button' && (live === 'closed' || p.input.pressed)) join(T(p.id, 'p1'), T(p.id, 'p2')); });
+    const groups = {};
+    Object.keys(parent).forEach((k) => {
+      const r = find(k), g = groups[r] || (groups[r] = { gnd: null, power: null, pins: [], terms: [] });
+      if (k === 'N|GND') g.gnd = first[k];
+      else if (k[0] === 'N') g.power = g.power || first[k];
+      else if (k[0] === 'P') g.pins.push(k.slice(2));
+      else g.terms.push(k.slice(2).split('|'));
+    });
+    return {
+      of: (part, term) => (T(part, term) in parent ? groups[find(T(part, term))] : null),
+      pin: (pin) => (SB.PINS[pin] && P(pin) in parent ? groups[find(P(pin))] : null),
+      all: Object.values(groups),
+    };
+  }
+  SB.nets = nets;
+  /* The board pin a leg leads to, directly or through other legs: ground first, then power, then a numbered pin. */
+  const pinOf = (SB.pinOf = (bench, partId, term, live) => {
+    const g = nets(bench, live).of(partId, term);
+    return g ? g.gnd || g.power || g.pins[0] || null : null;
   });
+  /* does this leg lead to that numbered pin? */
+  const reaches = (bench, partId, term, pin, live) => { const g = nets(bench, live).of(partId, term); return !!g && g.pins.includes(pin); };
   const isSig = (pin) => !!pin && (SB.isDigital(pin) || SB.isAnalog(pin));
-  const powered = (bench, p) => SB.isPower(pinOf(bench, p.id, 'vcc')) && SB.isGnd(pinOf(bench, p.id, 'gnd'));
+  const powered = (bench, p) => SB.isPower(pinOf(bench, p.id, 'vcc', true)) && SB.isGnd(pinOf(bench, p.id, 'gnd', true));
   /* is the screen wired to power and to the board's two I2C pins? */
-  const oledWired = (bench, p) => !!SB.board.i2c && powered(bench, p) && pinOf(bench, p.id, 'scl') === SB.board.i2c.scl && pinOf(bench, p.id, 'sda') === SB.board.i2c.sda;
+  const oledWired = (bench, p) => !!SB.board.i2c && powered(bench, p) && reaches(bench, p.id, 'scl', SB.board.i2c.scl, true) && reaches(bench, p.id, 'sda', SB.board.i2c.sda, true);
 
   class Hardware {
     constructor(getBench) { this.getBench = getBench; this.onPrint = null; this.powered = false; this.reset(); }
@@ -31,26 +72,23 @@
     }
     print(text) { this.printed++; if (this.onPrint) this.onPrint(String(text)); }
     /* inputs */
+    /* A button input reads "pressed" when its pin is joined to ground, which is what a pressed button does. */
     button(pin) {
-      const b = this.getBench();
-      return b.parts.some((p) => {
-        if (p.type !== 'button' || !p.input.pressed) return false;
-        const a = pinOf(b, p.id, 'p1'), c = pinOf(b, p.id, 'p2');
-        return (a === pin && SB.isGnd(c)) || (c === pin && SB.isGnd(a));
-      });
+      const g = nets(this.getBench(), true).pin(pin);
+      return !!(g && g.gnd);
     }
     motion(pin) {
       const b = this.getBench();
-      return b.parts.some((p) => p.type === 'motion' && p.input.pressed && pinOf(b, p.id, 'out') === pin && powered(b, p));
+      return b.parts.some((p) => p.type === 'motion' && p.input.pressed && reaches(b, p.id, 'out', pin, true) && powered(b, p));
     }
     analog(pin) {
       const b = this.getBench();
-      const p = b.parts.find((p) => (p.type === 'knob' || p.type === 'light') && pinOf(b, p.id, 'out') === pin && powered(b, p));
+      const p = b.parts.find((p) => (p.type === 'knob' || p.type === 'light') && reaches(b, p.id, 'out', pin, true) && powered(b, p));
       return p ? Math.round(p.input.value) : 0;
     }
     distance(trig, echo) {
       const b = this.getBench();
-      const p = b.parts.find((p) => p.type === 'dist' && pinOf(b, p.id, 'trig') === trig && pinOf(b, p.id, 'echo') === echo && powered(b, p));
+      const p = b.parts.find((p) => p.type === 'dist' && reaches(b, p.id, 'trig', trig, true) && reaches(b, p.id, 'echo', echo, true) && powered(b, p));
       return p ? Math.round(p.input.value) : 999;
     }
   }
@@ -58,7 +96,7 @@
 
   /* What a part is doing right now. */
   SB.view = function (bench, hw, p) {
-    const pin = (t) => pinOf(bench, p.id, t);
+    const pin = (t) => pinOf(bench, p.id, t, true); // live: a pressed button passes electricity along
     if (p.type === 'led') {
       const a = pin('a'), k = pin('k');
       if (!SB.isGnd(k)) return { level: 0 };
@@ -83,7 +121,7 @@
     const name = (p) => SB.PARTS[p.type].name(p);
     const dig = `a digital pin (${board.dHint})`, ana = `an analog pin (${board.aHint})`;
     bench.parts.forEach((p) => {
-      const pin = (t) => pinOf(bench, p.id, t), n = name(p);
+      const pin = (t) => pinOf(bench, p.id, t, 'closed'), n = name(p); // a part behind a button still counts as wired
       const terms = SB.PARTS[p.type].terms.map((t) => pin(t.id));
       if (terms.every((t) => !t)) { out.push(`${n} has no wires yet.`); return; }
       const needPower = (best) => {
@@ -98,8 +136,11 @@
           if (!SB.isGnd(pin('k'))) out.push(`${n}: the – leg needs a wire to a GND pin.`);
         }
       } else if (p.type === 'button') {
-        const a = pin('p1'), b = pin('p2');
-        if (!((isSig(a) && SB.isGnd(b)) || (isSig(b) && SB.isGnd(a)))) out.push(`${n}: one leg goes to a digital pin, the other leg goes to GND.`);
+        // a button either tells the board it is pressed (pin on one leg, GND on the other) or sits in line with another part as a switch
+        const a = pinOf(bench, p.id, 'p1'), b = pinOf(bench, p.id, 'p2');
+        const legWired = (t) => bench.wires.some((w) => (w.part === p.id && w.term === t) || (w.to && w.to.part === p.id && w.to.term === t));
+        const reads = (isSig(a) && SB.isGnd(b)) || (isSig(b) && SB.isGnd(a));
+        if (!reads && !(legWired('p1') && legWired('p2'))) out.push(`${n}: both legs need a wire. To read it, wire one leg to a digital pin and the other to GND. To use it as a switch, put it in line with another part.`);
       } else if (p.type === 'buzzer') {
         if (!isSig(pin('pos'))) out.push(`${n}: the + leg needs a wire to ${dig}.`);
         if (!SB.isGnd(pin('neg'))) out.push(`${n}: the – leg needs a wire to a GND pin.`);
@@ -126,6 +167,15 @@
           if (pin('sda') !== board.i2c.sda) out.push(`${n}: the SDA leg needs a wire to ${board.i2c.sda}.`);
         }
       }
+    });
+    // wires between parts
+    nets(bench).all.forEach((g) => {
+      if (g.gnd && g.power) out.push('Short circuit: wires join a power pin straight to GND. On a real board that can damage it. Remove one of those wires.');
+      else if (g.pins.length > 1) out.push(`Pins ${g.pins.join(' and ')} are joined together by wires. Each pin should have its own job.`);
+    });
+    nets(bench, 'closed').all.forEach((g) => { // with every button pressed, does each group of legs lead somewhere?
+      const legs = g.terms.map(([id, t]) => { const p = bench.parts.find((p) => p.id === id); return p ? `${name(p)} (${(SB.PARTS[p.type].terms.find((x) => x.id === t) || {}).label || 'leg'})` : ''; }).filter(Boolean);
+      if (!g.gnd && !g.power && !g.pins.length && legs.length > 1) out.push(`${legs.join(' and ')} are wired to each other, but neither leads to the board yet.`);
     });
     // wires that end on a pin the board keeps for itself
     const special = new Set(bench.wires.map((w) => w.pin).filter((pin) => SB.PINS[pin] && SB.PINS[pin].note));

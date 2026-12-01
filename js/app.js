@@ -54,8 +54,8 @@
     b.parts = b.parts.filter((p) => p && SB.PARTS[p.type] && typeof p.x === 'number' && typeof p.y === 'number');
     b.parts.forEach((p) => { if (!p.input || typeof p.input !== 'object') p.input = {}; if (p.input.pressed) p.input.pressed = false; });
     b.wires = b.wires.filter((x) => {
-      const p = x && b.parts.find((p) => p.id === x.part);
-      return !!p && SB.PARTS[p.type].terms.some((t) => t.id === x.term) && !!SB.PINS[x.pin];
+      const leg = (id, term) => { const p = b.parts.find((p) => p.id === id); return !!p && SB.PARTS[p.type].terms.some((t) => t.id === term); };
+      return !!x && leg(x.part, x.term) && (x.to ? leg(x.to.part, x.to.term) : !!SB.PINS[x.pin]);
     });
     const keep = (list) => list.filter((blk) => blk && SB.BLOCKS[blk.type] && blk.f && typeof blk.f === 'object').map((blk) => {
       if (SB.BLOCKS[blk.type].body) blk.body = keep(Array.isArray(blk.body) ? blk.body : []);
@@ -93,6 +93,8 @@
     if (net === '3V3') return '#ff8a3d';
     return WIRE_COLORS[(SB.pinNum(pin) + (SB.isAnalog(pin) && !SB.isDigital(pin) ? 3 : 0)) % WIRE_COLORS.length];
   }
+  /* the colour for everything joined to this leg: its board pin's colour, or grey if it does not reach the board yet */
+  function netColor(bench, part, term) { const pin = SB.pinOf(bench, part, term) || SB.pinOf(bench, part, term, 'closed'); return pin ? wireColor(pin) : '#c9d0d8'; }
   function renderBench() {
     const b = ws().bench;
     hw.powered = powered();
@@ -120,7 +122,17 @@
     let around = 0;
     b.wires.forEach((w, i) => {
       const p = b.parts.find((p) => p.id === w.part);
-      if (!p || !SB.PINS[w.pin]) return;
+      if (!p) return;
+      if (w.to) { // a wire from one part's leg to another's
+        const q = b.parts.find((x) => x.id === w.to.part);
+        if (!q) return;
+        const a = SB.termPos(p, w.term), c = SB.termPos(q, w.to.term), col = netColor(b, w.part, w.term);
+        const bend = Math.max(26, Math.min(70, Math.abs(c.x - a.x) / 3));
+        const path = `M${a.x} ${a.y}C${a.x} ${a.y + a.dir * bend} ${c.x} ${c.y + c.dir * bend} ${c.x} ${c.y}`;
+        s += `<g class="wire" data-act="wire" data-i="${i}"><title>Click to remove this wire</title><path d="${path}" class="w-out"/><path d="${path}" class="w-in" stroke="${col}"/></g>`;
+        return;
+      }
+      if (!SB.PINS[w.pin]) return;
       const a = SB.termPos(p, w.term), c = SB.pinPos(w.pin), col = wireColor(w.pin), B = SB.BOARD;
       let path;
       if (a.dir === c.dir && (a.dir > 0 ? a.y < B.y : a.y > B.y + B.h)) {
@@ -134,9 +146,9 @@
     b.parts.forEach((p) => SB.PARTS[p.type].terms.forEach((t) => {
       const q = SB.termPos(p, t.id);
       const pend = pending && pending.kind === 'term' && pending.part === p.id && pending.term === t.id;
-      const wire = b.wires.find((w) => w.part === p.id && w.term === t.id && SB.PINS[w.pin]);
+      const wire = b.wires.some((w) => (w.part === p.id && w.term === t.id && (w.to || SB.PINS[w.pin])) || (w.to && w.to.part === p.id && w.to.term === t.id));
       // a wired leg takes the colour of its wire, so both ends of a wire match
-      const fill = wire && !pend ? ` style="fill:${wireColor(wire.pin)}"` : '';
+      const fill = wire && !pend ? ` style="fill:${netColor(b, p.id, t.id)}"` : '';
       s += `<g data-act="term" data-part="${p.id}" data-term="${t.id}" class="term${pend ? ' pend' : ''}${wire ? ' wired' : ''}"><circle cx="${q.x}" cy="${q.y}" r="13" fill="transparent"/><circle cx="${q.x}" cy="${q.y}" r="6" class="dot"${fill}/></g>`;
     }));
     Object.values(SB.PINS).forEach((p) => {
@@ -152,11 +164,11 @@
     svg.innerHTML = s;
     $('#tidyBtn').hidden = !b.wires.length;
     svg.classList.toggle('arm-pins', !!pending && pending.kind === 'term');
-    svg.classList.toggle('arm-terms', !!pending && pending.kind === 'pin');
+    svg.classList.toggle('arm-terms', !!pending);
     hintEl.textContent = tourOn ? 'Click a number to learn about that part of the board.'
       : !powered() && !pending ? `The board has no power. Click the computer or the ${SB.board.plugs.alt.label.toLowerCase()} to plug it in.`
-      : pending ? (pending.kind === 'term' ? 'Now click a pin on the board to finish the wire.' : 'Now click a leg on a part to finish the wire.')
-      : b.parts.length ? 'Click a leg, then a board pin, to add a wire. Click a wire to remove it.'
+      : pending ? (pending.kind === 'term' ? 'Now click a pin on the board, or a leg on another part, to finish the wire.' : 'Now click a leg on a part to finish the wire.')
+      : b.parts.length ? 'Click a leg, then a board pin or another leg, to add a wire. Click a wire to remove it.'
       : store.mode === 'free' ? 'Add parts from the drawer below.' : 'No parts needed for this one. The board has its own light.';
   }
 
@@ -168,10 +180,19 @@
     return m ? pt.matrixTransform(m.inverse()) : { x: 0, y: 0 };
   }
   const endOf = (el) => (el.dataset.act === 'term' ? { kind: 'term', part: el.dataset.part, term: el.dataset.term } : { kind: 'pin', pin: el.dataset.pin });
+  /* a wire can run from a leg to a board pin, or from a leg to a different leg */
+  const canLink = (a, b) => !!a && !!b && !(a.kind === 'pin' && b.kind === 'pin') && !(a.kind === 'term' && b.kind === 'term' && a.part === b.part && a.term === b.term);
   function link(a, b) {
-    const t = a.kind === 'term' ? a : b, p = a.kind === 'pin' ? a : b, bench = ws().bench;
-    bench.wires = bench.wires.filter((w) => !(w.part === t.part && w.term === t.term));
-    bench.wires.push({ part: t.part, term: t.term, pin: p.pin });
+    const bench = ws().bench;
+    if (!canLink(a, b)) return;
+    if (a.kind === 'term' && b.kind === 'term') { // leg to leg: a leg can have several of these
+      const same = (w, x, y) => w.to && w.part === x.part && w.term === x.term && w.to.part === y.part && w.to.term === y.term;
+      if (!bench.wires.some((w) => same(w, a, b) || same(w, b, a))) bench.wires.push({ part: a.part, term: a.term, to: { part: b.part, term: b.term } });
+    } else { // leg to board pin: a leg has one of these, so a new one replaces the old
+      const t = a.kind === 'term' ? a : b, p = a.kind === 'pin' ? a : b;
+      bench.wires = bench.wires.filter((w) => !(w.pin && w.part === t.part && w.term === t.term));
+      bench.wires.push({ part: t.part, term: t.term, pin: p.pin });
+    }
     benchChanged();
   }
   function benchChanged() { save(); dirty(); refreshSteps(); }
@@ -200,7 +221,7 @@
     }
     else if (act === 'term' || act === 'pin') {
       const here = endOf(el);
-      if (pending && pending.kind !== here.kind) { link(pending, here); pending = null; }
+      if (canLink(pending, here)) { link(pending, here); pending = null; }
       else { pending = here; pointer = pt; gesture = { type: 'wire', moved: false, x0: e.clientX, y0: e.clientY }; }
     } else if (act === 'wire') { bench.wires.splice(Number(el.dataset.i), 1); pending = null; benchChanged(); }
     else if (act === 'press' && part) { part.input.pressed = true; gesture = { type: 'press', part: part.id }; }
@@ -215,7 +236,7 @@
       showTour();
     } else if (act === 'delpart' && part) {
       bench.parts = bench.parts.filter((p) => p !== part);
-      bench.wires = bench.wires.filter((w) => w.part !== part.id);
+      bench.wires = bench.wires.filter((w) => w.part !== part.id && !(w.to && w.to.part === part.id));
       if (infoPart === part.id) { infoPart = null; showTour(); }
       pending = null; benchChanged();
     } else if (act === 'part' && part) { pending = null; gesture = { type: 'move', part: part.id, dx: pt.x - part.x, dy: pt.y - part.y }; }
@@ -245,7 +266,7 @@
       if (g.moved) {
         const under = document.elementFromPoint(e.clientX, e.clientY);
         const el = under && under.closest('[data-act="term"],[data-act="pin"]');
-        if (el && pending) { const here = endOf(el); if (here.kind !== pending.kind) link(pending, here); }
+        if (el && pending) link(pending, endOf(el));
         pending = null;
       }
       pointer = null;
