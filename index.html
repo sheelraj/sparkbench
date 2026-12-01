@@ -8,27 +8,26 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Fredoka:wght@500;600&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=19">
+<link rel="stylesheet" href="css/style.css?v=20">
 </head>
 <body>
 <header class="top">
   <div class="brand">
-    <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M13.500 1 4 13.500h6L8.500 23 20 9.500h-6.500z" fill="#ff6a13"/></svg>
-    <span class="brand-name">Sparkbench</span>
-    <span class="brand-tag">wire it, block it, read the Python</span>
+    <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M13.500 1 4 13.500h6L8.500 23 20 9.500h-6.500z" fill="#ff6a13"/></svg>
+    <div class="brand-text">
+      <span class="brand-name">Sparkbench</span>
+      <span class="brand-tag">wire it, block it, read the Python</span>
+    </div>
   </div>
+  <span class="top-sep" aria-hidden="true"></span>
+  <label class="board-pick" id="boardPick"><span class="sr-only">Board</span><select id="boardSel" aria-label="Board" title="Choose a board"></select></label>
   <div class="seg" role="group" aria-label="Mode">
     <button type="button" id="modeMission">Missions</button>
     <button type="button" id="modeFree">Free build</button>
   </div>
-  <label class="board-pick" id="boardPick"><span>Board</span><select id="boardSel" aria-label="Board"></select></label>
-  <div class="seg" id="editorSeg" role="group" aria-label="How to write your program">
-    <button type="button" id="edBlocks">Blocks</button>
-    <button type="button" id="edPython">Python</button>
-  </div>
   <div class="spacer"></div>
-  <button type="button" id="guideBtn" class="ghost-btn">Take a tour</button>
-  <button type="button" id="soundBtn" class="ghost-btn" aria-pressed="true">Sound on</button>
+  <button type="button" id="guideBtn" class="icon-btn" aria-label="Take a tour" title="Take a tour">?</button>
+  <button type="button" id="soundBtn" class="icon-btn" aria-pressed="true" aria-label="Sound" title="Sound is on"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M3 7.500h3l4-3.500v12l-4-3.500H3z" fill="currentColor"/><path class="snd-on" d="M13 7a4 4 0 0 1 0 6M15.200 4.800a7 7 0 0 1 0 10.400" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round"/><path class="snd-off" d="M13 7.500l5 5M18 7.500l-5 5" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round"/></svg></button>
   <button type="button" id="runBtn" class="run">Run</button>
 </header>
 
@@ -36,10 +35,10 @@
   <section class="left" aria-label="Workbench">
     <div class="bench-wrap">
       <svg id="bench" viewBox="0 0 760 640" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Workbench with an UNO-style board and parts"></svg>
-      <button type="button" id="tidyBtn" class="bench-btn" title="Move parts next to their pins so wires cross less" hidden>Tidy up</button>
       <div class="bench-tools">
-        <button type="button" id="boardInfoBtn" class="info-btn" aria-pressed="false" aria-label="What is on the board?" title="What is on the board?">i</button>
-        <button type="button" class="expand-btn" data-expand="bench" aria-pressed="false"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path class="i-out" d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path class="i-in" d="M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Expand</span></button>
+        <button type="button" id="boardInfoBtn" class="tool-btn" aria-pressed="false" title="What is on the board?"><span class="tool-i" aria-hidden="true">i</span><span>Board</span></button>
+        <button type="button" class="expand-btn tool-btn" data-expand="bench" aria-pressed="false"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path class="i-out" d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path class="i-in" d="M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Expand</span></button>
+        <button type="button" id="tidyBtn" class="tool-btn" title="Move parts next to their pins so wires cross less" hidden><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 4h5M2 8h9M2 12h6" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/><path d="M12.500 2.500l.8 1.700 1.700.8-1.700.8-.8 1.700-.8-1.700-1.700-.8 1.700-.8z" fill="#ff6a13"/></svg><span>Tidy</span></button>
       </div>
       <div id="partsBar" class="parts-bar" aria-label="Parts to drag onto the bench"></div>
       <div id="tourCard" class="tour-card" hidden></div>
@@ -49,6 +48,13 @@
   </section>
 
   <section class="right" aria-label="Program">
+    <div class="prog-head">
+      <span class="ph-title">Write your program with</span>
+      <div class="seg tabs-seg" id="editorSeg" role="group" aria-label="How to write your program">
+        <button type="button" id="edBlocks">Blocks</button>
+        <button type="button" id="edPython">Python</button>
+      </div>
+    </div>
     <div class="blocks">
       <div id="palette" aria-label="Blocks to use"></div>
       <div id="program" aria-label="Your program"></div>
@@ -60,8 +66,8 @@
         <button type="button" id="tabPy" class="tab on">MicroPython</button>
         <button type="button" id="tabOut" class="tab">Output<span id="outDot" class="dot" hidden></span></button>
         <div class="spacer"></div>
-        <button type="button" id="tidyCodeBtn" class="tab-act" title="Rewrite the code neatly from your blocks, with every setup line" hidden>Tidy code</button>
-        <button type="button" id="copyBtn" class="tab-act">Copy code</button>
+        <button type="button" id="tidyCodeBtn" class="tab-act" title="Rewrite the code neatly from your blocks, with every setup line" hidden>Tidy</button>
+        <button type="button" id="copyBtn" class="tab-act" title="Copy the code">Copy</button>
         <button type="button" class="expand-btn" data-expand="code" aria-pressed="false"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path class="i-out" d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path class="i-in" d="M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Expand</span></button>
       </div>
       <div id="py" class="py" aria-label="MicroPython code"></div>
@@ -83,15 +89,15 @@
   <div id="guideCard" class="guide-card" role="dialog" aria-live="polite" aria-label="Tour of Sparkbench"></div>
 </div>
 
-<script src="js/parts.js?v=19"></script>
-<script src="js/font.js?v=19"></script>
-<script src="js/art.js?v=19"></script>
-<script src="js/esp32.js?v=19"></script>
-<script src="js/oled.js?v=19"></script>
-<script src="js/blocks.js?v=19"></script>
-<script src="js/sim.js?v=19"></script>
-<script src="js/missions.js?v=19"></script>
-<script src="js/py.js?v=19"></script>
-<script src="js/app.js?v=19"></script>
+<script src="js/parts.js?v=20"></script>
+<script src="js/font.js?v=20"></script>
+<script src="js/art.js?v=20"></script>
+<script src="js/esp32.js?v=20"></script>
+<script src="js/oled.js?v=20"></script>
+<script src="js/blocks.js?v=20"></script>
+<script src="js/sim.js?v=20"></script>
+<script src="js/missions.js?v=20"></script>
+<script src="js/py.js?v=20"></script>
+<script src="js/app.js?v=20"></script>
 </body>
 </html>

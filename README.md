@@ -12,14 +12,14 @@ A browser app where kids wire up a microcontroller board, program it with drag-a
 - **OLED screen (ESP32)** – a 0.96 inch, 128 x 64, I2C screen (the SSD1306 kind). Blocks write words and values, draw bars, boxes, lines and dots, clear the screen and update it. As on the real thing, nothing appears until the screen is updated.
 - **8 parts** – LED (four colours), button, buzzer, knob, light sensor, servo, distance sensor, motion sensor. Sensors have sliders or press-and-hold controls so kids can test their code.
 - **Blocks** – loops, if/else, wait, lights, brightness, sound, servo, print and variables. Drag them from the list, or click one to add it at the end. Drag a block out of the program to delete it.
-- **Blocks or Python** – a switch in the top bar. In Python mode kids type MicroPython in an editor and the blocks rebuild themselves to match. It understands the same vocabulary the blocks have; a line with no matching block, or a mistake such as a missing colon, gets a plain-words message naming the line. “Tidy code” rewrites the code neatly from the blocks.
+- **Blocks or Python** – tabs on the program area. In Python mode kids type MicroPython in an editor and the blocks rebuild themselves to match. It understands the same vocabulary the blocks have; a line with no matching block, or a mistake such as a missing colon, gets a plain-words message naming the line. “Tidy code” rewrites the code neatly from the blocks.
 - **Live MicroPython** – the code for the blocks updates as they change. While the program runs, the current block and its line of code light up together.
 - **Bench check** – pressing Run first checks the wiring and explains, in plain words, what is wrong (for example an LED that is in backwards).
 - **14 guided missions** – eight on the UNO-style board (Blink, First wire, Traffic light, Doorbell, Dimmer knob, Night light, Parking sensor, Robot gate) and six on the ESP32-S3 (Meet the ESP32, Pins by number, Hello screen, Counter, Knob meter, Day or night). Each step ticks itself off when the wiring, the code, or the behaviour is right. An unticked coding step says what is still missing.
 - **Free build** – an open bench with a parts drawer.
-- **Take a tour** – the button in the top bar walks through each area of the page, one spotlight at a time.
+- **Take a tour** – the round **?** button in the top bar walks through each area of the page, one spotlight at a time.
 - **Part info** – every part has its own **i** button. It explains what the part does, what each leg is for, and whether it deals in analog or digital signals.
-- **Meet the board** – the round **i** button on the bench labels each part of the board; click a number to read about it.
+- **Meet the board** – the **Board** button on the bench labels each part of the board; click a number to read about it.
 
 Progress and the free-build bench are saved in the browser (localStorage), per device.
 

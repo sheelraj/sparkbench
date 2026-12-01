@@ -281,7 +281,7 @@
         `<p class="sig"><span class="tag ${i.kind}">${tag} ${i.dir === 'out' ? 'output' : 'input'}</span>${esc(i.signal)}</p>`;
     } else {
       const t = tourKey && SB.TOUR[tourKey];
-      tourCard.innerHTML = t ? `<b>${esc(t.t)}</b>${esc(t.d)}` : '<b>Meet the board</b>Click a number on the board to find out what that part does. Click the i button again to close.';
+      tourCard.innerHTML = t ? `<b>${esc(t.t)}</b>${esc(t.d)}` : '<b>Meet the board</b>Click a number on the board to find out what that part does. Click Board again to close.';
     }
     dirty();
   }
@@ -298,7 +298,7 @@
   const guide = $('#guide'), guideSpot = $('#guideSpot'), guideCard = $('#guideCard');
   const GUIDE = [
     { el: '.bench-wrap', t: 'The workbench', d: () => 'Your board and parts live here. Click a leg on a part, then a pin on the board, to connect a wire. Click the computer or the battery to give the board power.' },
-    { el: '.bench-tools', t: 'Bench buttons', d: () => 'The round i button explains what each piece of the board does. Expand makes the bench fill the whole window.' },
+    { el: '.bench-tools', t: 'Bench buttons', d: () => 'Board explains what each piece of the board does. Expand makes the bench fill the whole window. Tidy, which appears once there are wires, untangles them.' },
     { el: '#panel', t: () => (store.mode === 'free' ? 'Parts drawer' : 'Your mission'), d: () => (store.mode === 'free'
       ? 'In Free build you choose the parts. Click one to put it on the bench.'
       : 'Pick a mission with the numbered circles. Each step gets a green tick when you have done it. Stuck? Open a hint.') },
@@ -639,7 +639,7 @@
   $('#tabPy').addEventListener('click', () => showTab('py'));
   $('#tabOut').addEventListener('click', () => showTab('out'));
   $('#copyBtn').addEventListener('click', (e) => {
-    const btn = e.currentTarget, done = (t) => { btn.textContent = t; setTimeout(() => { btn.textContent = 'Copy code'; }, 1500); };
+    const btn = e.currentTarget, done = (t) => { btn.textContent = t; setTimeout(() => { btn.textContent = 'Copy'; }, 1500); };
     try { navigator.clipboard.writeText(pyMode() ? edText.value : codeText).then(() => done('Copied'), () => done('Select and copy by hand')); }
     catch (err) { done('Select and copy by hand'); }
   });
@@ -681,7 +681,7 @@
   $('#soundBtn').addEventListener('click', (e) => {
     soundOn = !soundOn;
     e.currentTarget.setAttribute('aria-pressed', soundOn);
-    e.currentTarget.textContent = soundOn ? 'Sound on' : 'Sound off';
+    e.currentTarget.title = soundOn ? 'Sound is on' : 'Sound is off';
     if (soundOn && running) audioStart();
   });
 
