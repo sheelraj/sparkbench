@@ -4,31 +4,64 @@
   const SB = (window.SB = window.SB || {});
 
   SB.VIEW = { w: 760, h: 640 };
-  /* The board is drawn in a 360 x 216 box and scaled up by k. */
-  const BOARD = (SB.BOARD = { x: 155, y: 158, w: 450, h: 270, k: 1.25 });
-  const K = BOARD.k;
 
-  /* ---- board pins ---- */
-  const PINS = (SB.PINS = {});
-  ['GND', 'D13', 'D12', 'D11', 'D10', 'D9', 'D8', 'D7', 'D6', 'D5', 'D4', 'D3', 'D2'].forEach((p, i) => {
-    const id = p === 'GND' ? 'GND1' : p;
-    PINS[id] = {
-      id, side: 'top', net: p,
-      x: BOARD.x + K * (44 + i * 24 + (i > 6 ? 10 : 0)), y: BOARD.y + K * 15,
-      label: p === 'GND' ? 'GND' : p.slice(1),
+  /* ---- boards ----
+     Each board is one entry in SB.BOARDS: where it sits, its pins, which pins blocks may use, and how its
+     MicroPython is written. SB.useBoard(id) makes one of them current; the rest of the app reads SB.board,
+     SB.BOARD (its box), SB.PINS, SB.DPINS and SB.APINS.
+       pins[id] = { id, side: 'top'|'bot', net, x, y, label, note? }
+         net is 'GND', '5V' or '3V3' for power pins, otherwise the pin's own id.
+         note marks a pin kids should leave alone, and says why.
+       dpins / apins   pins offered in the blocks' digital and analog pin lists
+       gnd             ground pin ids on each edge, used by Tidy up
+       led             pin id of a plain built-in LED, if the board has one
+       defaults        starting pin for each kind of block
+       pinCode(id)     how the pin is written in MicroPython, e.g. "D8" in quotes, or 4
+       pinVar(id)      the pin's part of a variable name, e.g. d8, or 4
+       fromCode(text)  the reverse of pinCode: a pin id, or null */
+  SB.BOARDS = {};
+  SB.useBoard = function (id) {
+    const b = SB.BOARDS[id] || SB.BOARDS.uno;
+    SB.board = b; SB.BOARD = b.box; SB.PINS = b.pins; SB.DPINS = b.dpins; SB.APINS = b.apins; SB.TOUR = b.tour || {};
+    return b;
+  };
+
+  /* UNO-style board. It is drawn in a 360 x 216 box and scaled up by k. */
+  (function () {
+    const box = { x: 155, y: 158, w: 450, h: 270, k: 1.25 }, K = box.k, pins = {};
+    ['GND', 'D13', 'D12', 'D11', 'D10', 'D9', 'D8', 'D7', 'D6', 'D5', 'D4', 'D3', 'D2'].forEach((p, i) => {
+      const id = p === 'GND' ? 'GND1' : p;
+      pins[id] = { id, side: 'top', net: p, x: box.x + K * (44 + i * 24 + (i > 6 ? 10 : 0)), y: box.y + K * 15, label: p === 'GND' ? 'GND' : p.slice(1) };
+    });
+    ['5V', 'GND2', 'GND3', 'A0', 'A1', 'A2', 'A3', 'A4', 'A5'].forEach((id, i) => {
+      const net = id.startsWith('GND') ? 'GND' : id;
+      pins[id] = { id, side: 'bot', net, label: net, x: box.x + K * (150 + i * 24 + (i > 2 ? 10 : 0)), y: box.y + K * 201 };
+    });
+    SB.BOARDS.uno = {
+      id: 'uno', name: 'UNO-style', box, pins, pitch: 30,
+      dpins: ['D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9', 'D10', 'D11', 'D12', 'D13'],
+      apins: ['A0', 'A1', 'A2', 'A3', 'A4', 'A5'],
+      gnd: { top: ['GND1'], bot: ['GND2', 'GND3'] },
+      led: 'D13', dHint: 'D2 to D13', aHint: 'A0 to A5', power: '5V',
+      defaults: { out: 'D13', pwm: 'D9', buzzer: 'D6', servo: 'D5', button: 'D2', motion: 'D3', adc: 'A0', trig: 'D9', echo: 'D10' },
+      pinCode: (id) => `"${id}"`,
+      pinVar: (id) => id.toLowerCase(),
+      fromCode(t) {
+        const m = /^(?:"([^"]*)"|'([^']*)'|(\d+))$/.exec(t.trim());
+        if (!m) return null;
+        const id = (m[1] || m[2] || 'D' + m[3]).toUpperCase();
+        return /^\d+$/.test(id) ? 'D' + id : id;
+      },
     };
-  });
-  ['5V', 'GND2', 'GND3', 'A0', 'A1', 'A2', 'A3', 'A4', 'A5'].forEach((id, i) => {
-    const net = id.startsWith('GND') ? 'GND' : id;
-    PINS[id] = {
-      id, side: 'bot', net, label: net,
-      x: BOARD.x + K * (150 + i * 24 + (i > 2 ? 10 : 0)), y: BOARD.y + K * 201,
-    };
-  });
-  SB.DPINS = ['D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9', 'D10', 'D11', 'D12', 'D13'];
-  SB.APINS = ['A0', 'A1', 'A2', 'A3', 'A4', 'A5'];
-  SB.isGnd = (pin) => !!pin && PINS[pin] && PINS[pin].net === 'GND';
-  SB.is5V = (pin) => pin === '5V';
+  })();
+  SB.useBoard('uno');
+
+  SB.isGnd = (pin) => !!pin && !!SB.PINS[pin] && SB.PINS[pin].net === 'GND';
+  SB.is5V = (pin) => !!pin && !!SB.PINS[pin] && SB.PINS[pin].net === '5V';
+  SB.isPower = (pin) => !!pin && !!SB.PINS[pin] && (SB.PINS[pin].net === '5V' || SB.PINS[pin].net === '3V3');
+  SB.isDigital = (pin) => SB.DPINS.includes(pin);
+  SB.isAnalog = (pin) => SB.APINS.includes(pin);
+  SB.pinNum = (pin) => Number(String(pin).replace(/\D/g, '')) || 0;
 
   /* ---- part slots on the mat ---- */
   SB.slot = (row, col) => ({ x: 20 + col * 148, y: row === 0 ? 18 : 464 });
@@ -53,23 +86,23 @@
     },
     knob: {
       name: () => 'Knob', w: 96, h: 104, input: { value: 50 },
-      terms: [{ id: 'vcc', label: '5V', x: 20 }, { id: 'out', label: 'OUT', x: 48 }, { id: 'gnd', label: 'GND', x: 76 }],
+      terms: [{ id: 'vcc', label: 'VCC', x: 20 }, { id: 'out', label: 'OUT', x: 48 }, { id: 'gnd', label: 'GND', x: 76 }],
     },
     light: {
       name: () => 'Light sensor', w: 96, h: 104, input: { value: 70 },
-      terms: [{ id: 'vcc', label: '5V', x: 20 }, { id: 'out', label: 'OUT', x: 48 }, { id: 'gnd', label: 'GND', x: 76 }],
+      terms: [{ id: 'vcc', label: 'VCC', x: 20 }, { id: 'out', label: 'OUT', x: 48 }, { id: 'gnd', label: 'GND', x: 76 }],
     },
     servo: {
       name: () => 'Servo', w: 104, h: 104,
-      terms: [{ id: 'sig', label: 'SIG', x: 24 }, { id: 'vcc', label: '5V', x: 52 }, { id: 'gnd', label: 'GND', x: 80 }],
+      terms: [{ id: 'sig', label: 'SIG', x: 24 }, { id: 'vcc', label: 'VCC', x: 52 }, { id: 'gnd', label: 'GND', x: 80 }],
     },
     dist: {
       name: () => 'Distance sensor', w: 124, h: 104, input: { value: 60 },
-      terms: [{ id: 'vcc', label: '5V', x: 20 }, { id: 'trig', label: 'TRIG', x: 48 }, { id: 'echo', label: 'ECHO', x: 76 }, { id: 'gnd', label: 'GND', x: 104 }],
+      terms: [{ id: 'vcc', label: 'VCC', x: 20 }, { id: 'trig', label: 'TRIG', x: 48 }, { id: 'echo', label: 'ECHO', x: 76 }, { id: 'gnd', label: 'GND', x: 104 }],
     },
     motion: {
       name: () => 'Motion sensor', w: 96, h: 104, input: { pressed: false },
-      terms: [{ id: 'vcc', label: '5V', x: 20 }, { id: 'out', label: 'OUT', x: 48 }, { id: 'gnd', label: 'GND', x: 76 }],
+      terms: [{ id: 'vcc', label: 'VCC', x: 20 }, { id: 'out', label: 'OUT', x: 48 }, { id: 'gnd', label: 'GND', x: 76 }],
     },
   };
 
@@ -97,31 +130,31 @@
     },
     knob: {
       does: 'A dial, also called a potentiometer. Turning it changes how much electricity comes out of the OUT leg.',
-      pins: { vcc: 'Power in. Wire it to 5V.', out: 'The reading. Wire it to an analog pin (A0 to A5).', gnd: 'Wire it to GND.' },
+      pins: { vcc: 'Power in. Wire it to 5V (on an ESP32, use 3V3).', out: 'The reading. Wire it to an analog pin (A0 to A5).', gnd: 'Wire it to GND.' },
       kind: 'analog', dir: 'out',
       signal: 'Analog. It gives a smooth range of values, which the blocks show as 0 to 100.',
     },
     light: {
       does: 'Measures how bright it is. More light makes a bigger reading.',
-      pins: { vcc: 'Power in. Wire it to 5V.', out: 'The reading. Wire it to an analog pin (A0 to A5).', gnd: 'Wire it to GND.' },
+      pins: { vcc: 'Power in. Wire it to 5V (on an ESP32, use 3V3).', out: 'The reading. Wire it to an analog pin (A0 to A5).', gnd: 'Wire it to GND.' },
       kind: 'analog', dir: 'out',
       signal: 'Analog. It gives a smooth range of values, which the blocks show as 0 (dark) to 100 (bright).',
     },
     servo: {
       does: 'A small motor that turns its arm to an exact angle, from 0 to 180 degrees, and holds it there.',
-      pins: { sig: 'Signal in. Wire it to a digital pin. The board tells it which angle to go to.', vcc: 'Power in. Wire it to 5V.', gnd: 'Wire it to GND.' },
+      pins: { sig: 'Signal in. Wire it to a digital pin. The board tells it which angle to go to.', vcc: 'Power in. Wire it to 5V (on an ESP32, use 3V3).', gnd: 'Wire it to GND.' },
       kind: 'digital', dir: 'in',
       signal: 'A servo does not send any signal. The board sends it digital pulses, and the length of each pulse sets the angle.',
     },
     dist: {
       does: 'Measures how far away something is. It sends out a sound too high to hear and times the echo, like a bat.',
-      pins: { vcc: 'Power in. Wire it to 5V.', trig: 'Trigger. The board pulses this digital pin to send a ping.', echo: 'Echo. This digital pin stays ON for as long as the ping took to come back.', gnd: 'Wire it to GND.' },
+      pins: { vcc: 'Power in. Wire it to 5V (on an ESP32, use 3V3).', trig: 'Trigger. The board pulses this digital pin to send a ping.', echo: 'Echo. This digital pin stays ON for as long as the ping took to come back.', gnd: 'Wire it to GND.' },
       kind: 'digital', dir: 'out',
       signal: 'Digital. ECHO is only ever ON or OFF. The board measures how long it stays ON and turns that into centimetres.',
     },
     motion: {
       does: 'Notices warm things moving nearby, such as a person or a pet.',
-      pins: { vcc: 'Power in. Wire it to 5V.', out: 'Turns ON when it sees movement. Wire it to a digital pin.', gnd: 'Wire it to GND.' },
+      pins: { vcc: 'Power in. Wire it to 5V (on an ESP32, use 3V3).', out: 'Turns ON when it sees movement. Wire it to a digital pin.', gnd: 'Wire it to GND.' },
       kind: 'digital', dir: 'out',
       signal: 'Digital. The board only learns one of two things: movement or no movement.',
     },
@@ -139,7 +172,7 @@
 
   /* ---- geometry helpers ---- */
   SB.termX = (p, t) => (p.mirror ? SB.PARTS[p.type].w - t.x : t.x);
-  SB.isFlipped = (p) => p.y + SB.PARTS[p.type].h / 2 > BOARD.y + BOARD.h / 2;
+  SB.isFlipped = (p) => p.y + SB.PARTS[p.type].h / 2 > SB.BOARD.y + SB.BOARD.h / 2;
   SB.termPos = function (p, termId) {
     const def = SB.PARTS[p.type], t = def.terms.find((t) => t.id === termId), fl = SB.isFlipped(p);
     const len = 12 + (t.ext || 0);
@@ -153,23 +186,23 @@
      4. Parts in a row are put in the same left-to-right order as their pins. */
   SB.tidy = function (bench) {
     const rows = { top: [], bot: [] };
-    const GND_BOT = ['GND2', 'GND3'];
     bench.parts.forEach((p) => {
       const def = SB.PARTS[p.type], ws = bench.wires.filter((w) => w.part === p.id);
-      const side = (w) => PINS[w.pin].side;
-      const sig = ws.filter((w) => PINS[w.pin].net !== 'GND');
+      const side = (w) => SB.PINS[w.pin].side;
+      const sig = ws.filter((w) => SB.PINS[w.pin].net !== 'GND');
       const nTop = sig.filter((w) => side(w) === 'top').length, nBot = sig.length - nTop;
       const row = nTop === nBot ? (sig.length || !ws.length ? (SB.isFlipped(p) ? 'bot' : 'top') : side(ws[0])) : nTop > nBot ? 'top' : 'bot';
       const termOf = (w) => def.terms.find((t) => t.id === w.term);
       // nearest ground on this part's side of the board
-      ws.filter((w) => PINS[w.pin].net === 'GND').forEach((w, i) => { w.pin = row === 'top' ? 'GND1' : GND_BOT[i % 2]; });
+      const grounds = SB.board.gnd[row].length ? SB.board.gnd[row] : SB.board.gnd[row === 'top' ? 'bot' : 'top'];
+      ws.filter((w) => SB.PINS[w.pin].net === 'GND').forEach((w, i) => { w.pin = grounds[i % grounds.length]; });
       const near = ws.filter((w) => side(w) === row);
       // would turning the part around cross fewer of its own wires?
       const crossings = (mirror) => {
         let n = 0;
         for (let i = 0; i < near.length; i++) for (let j = i + 1; j < near.length; j++) {
           const a = termOf(near[i]).x, b = termOf(near[j]).x;
-          const dt = mirror ? b - a : a - b, dp = PINS[near[i].pin].x - PINS[near[j].pin].x;
+          const dt = mirror ? b - a : a - b, dp = SB.PINS[near[i].pin].x - SB.PINS[near[j].pin].x;
           if (dt * dp < 0) n++;
         }
         return n;
@@ -177,7 +210,7 @@
       if (near.length > 1) p.mirror = crossings(true) < crossings(false);
       const use = near.length ? near : ws;
       const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length;
-      const want = use.length ? mean(use.map((w) => PINS[w.pin].x)) - mean(use.map((w) => SB.termX(p, termOf(w)))) : p.x;
+      const want = use.length ? mean(use.map((w) => SB.PINS[w.pin].x)) - mean(use.map((w) => SB.termX(p, termOf(w)))) : p.x;
       rows[row].push({ p, w: def.w, want });
     });
     Object.entries(rows).forEach(([row, list]) => {
@@ -190,12 +223,12 @@
       list.forEach((it) => { it.p.x = Math.round(Math.max(lo, it.x)); it.p.y = SB.slot(row === 'top' ? 0 : 1, 0).y; });
     });
   };
-  SB.pinPos = (pin) => ({ x: PINS[pin].x, y: PINS[pin].y, dir: PINS[pin].side === 'top' ? -1 : 1 });
+  SB.pinPos = (pin) => ({ x: SB.PINS[pin].x, y: SB.PINS[pin].y, dir: SB.PINS[pin].side === 'top' ? -1 : 1 });
 
   SB.drawTour = function (current) {
-    const B = BOARD;
+    const B = SB.BOARD;
     return Object.entries(SB.TOUR).map(([k, t], i) => {
-      const [x, y, w, h] = t.r.map((n) => n * K);
+      const [x, y, w, h] = t.r.map((n) => n * (B.k || 1));
       return `<g class="tour-spot${current === k ? ' on' : ''}" data-act="tour" data-k="${k}"><rect x="${B.x + x}" y="${B.y + y}" width="${w}" height="${h}" rx="8"/>` +
         `<circle cx="${B.x + x + 2}" cy="${B.y + y + 2}" r="10"/><text x="${B.x + x + 2}" y="${B.y + y + 6}" text-anchor="middle">${i + 1}</text></g>`;
     }).join('');

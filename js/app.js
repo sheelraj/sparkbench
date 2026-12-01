@@ -10,13 +10,16 @@
 
   /* ---------- saved state ---------- */
   const KEY = 'sparkbench.v1';
-  let store = { mode: 'mission', mi: 0, done: {}, free: null, m: {}, editor: 'blocks' };
+  let store = { mode: 'mission', mi: 0, done: {}, frees: {}, freeBoard: 'uno', m: {}, editor: 'blocks' };
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (raw && raw.m && typeof raw.mi === 'number') store = Object.assign(store, raw);
   } catch (e) { /* storage may be blocked; the app still works */ }
   store.mi = clamp(store.mi | 0, 0, SB.MISSIONS.length - 1);
   if (store.editor !== 'python') store.editor = 'blocks';
+  if (!store.frees || typeof store.frees !== 'object') store.frees = {};
+  if (store.free) { store.frees.uno = store.frees.uno || store.free; delete store.free; } // from before there were two boards
+  if (!SB.BOARDS[store.freeBoard]) store.freeBoard = 'uno';
   let saveTimer = null;
   function save() {
     clearTimeout(saveTimer);
@@ -28,8 +31,10 @@
   const power = () => { const w = ws(); return w.power || (w.power = { usb: false, batt: false }); };
   const powered = () => { const p = power(); return !!(p.usb || p.batt); };
   const mission = () => (store.mode === 'mission' ? SB.MISSIONS[store.mi] : null);
+  /* which board is on the bench: each mission names its own; Free build has a picker and one bench per board */
+  const curBoard = () => { const m = mission(); return m ? m.board || 'uno' : store.freeBoard; };
   function ws() {
-    if (store.mode === 'free') return store.free || (store.free = { bench: { parts: [], wires: [] }, program: [], got: {} });
+    if (store.mode === 'free') return store.frees[store.freeBoard] || (store.frees[store.freeBoard] = { bench: { parts: [], wires: [] }, program: [], got: {} });
     const m = mission();
     return store.m[m.id] || (store.m[m.id] = { bench: SB.missionBench(m), program: [], got: {} });
   }
@@ -50,7 +55,8 @@
     const net = SB.PINS[pin].net;
     if (net === 'GND') return '#20262d';
     if (net === '5V') return '#e5483d';
-    return WIRE_COLORS[(Number(pin.slice(1)) + (pin[0] === 'A' ? 3 : 0)) % WIRE_COLORS.length];
+    if (net === '3V3') return '#ff8a3d';
+    return WIRE_COLORS[(SB.pinNum(pin) + (SB.isAnalog(pin) && !SB.isDigital(pin) ? 3 : 0)) % WIRE_COLORS.length];
   }
   function renderBench() {
     const b = ws().bench;
@@ -58,6 +64,7 @@
     let s = SB.DEFS + SB.drawBoard(hw, running, hw.powered) + SB.drawPower(power());
     b.parts.forEach((p) => {
       const d = SB.PARTS[p.type], v = SB.view(b, hw, p), fl = SB.isFlipped(p);
+      if (p.type === 'oled' && v.on) v.url = SB.oledImage(hw.oled);
       if (p.type === 'servo') v.shown = shown[p.id] || 0;
       s += `<g transform="translate(${p.x} ${p.y})" class="part" data-act="part" data-part="${p.id}">`;
       s += `<rect width="${d.w}" height="${d.h}" fill="transparent"/>`; // grab area
@@ -99,7 +106,8 @@
     }));
     Object.values(SB.PINS).forEach((p) => {
       const pend = pending && pending.kind === 'pin' && pending.pin === p.id;
-      s += `<g data-act="pin" data-pin="${p.id}" class="pinhit${pend ? ' pend' : ''}"><title>${p.net === 'GND' ? 'GND' : p.id}</title><rect x="${p.x - 14}" y="${p.y - 16}" width="28" height="32" fill="transparent"/><rect class="ring" x="${p.x - 10.5}" y="${p.y - 10.5}" width="21" height="21" rx="4"/></g>`;
+      const half = SB.board.pitch / 2 - 1, ring = SB.board.pitch * 0.7;
+      s += `<g data-act="pin" data-pin="${p.id}" class="pinhit${pend ? ' pend' : ''}"><title>${esc((p.net === 'GND' || p.net === '3V3' ? p.net : p.id) + (p.note ? ' (special pin: ' + p.note + ')' : ''))}</title><rect x="${p.x - half}" y="${p.y - half - 2}" width="${half * 2}" height="${half * 2 + 4}" fill="transparent"/><rect class="ring" x="${p.x - ring / 2}" y="${p.y - ring / 2}" width="${ring}" height="${ring}" rx="4"/></g>`;
     });
     if (pending && pointer && gesture && gesture.type === 'wire') {
       const a = pending.kind === 'term' ? SB.termPos(b.parts.find((p) => p.id === pending.part), pending.term) : SB.pinPos(pending.pin);
@@ -111,7 +119,7 @@
     svg.classList.toggle('arm-pins', !!pending && pending.kind === 'term');
     svg.classList.toggle('arm-terms', !!pending && pending.kind === 'pin');
     hintEl.textContent = tourOn ? 'Click a number to learn about that part of the board.'
-      : !powered() && !pending ? 'The board has no power. Click the computer or the battery to plug it in.'
+      : !powered() && !pending ? `The board has no power. Click the computer or the ${SB.board.plugs.alt.label.toLowerCase()} to plug it in.`
       : pending ? (pending.kind === 'term' ? 'Now click a pin on the board to finish the wire.' : 'Now click a leg on a part to finish the wire.')
       : b.parts.length ? 'Click a leg, then a board pin, to add a wire. Click a wire to remove it.'
       : store.mode === 'free' ? 'Add parts from the drawer below.' : 'No parts needed for this one. The board has its own light.';
@@ -335,6 +343,8 @@
       case 'note': return sel(P, 'note', Object.keys(SB.NOTES).map((n) => opt(n, v)).join(''));
       case 'var': return sel(P, 'variable', [...new Set([...SB.VARS, ...SB.scan(ws().program).vars, v])].map((n) => opt(n, v)).join(''));
       case 'op': return sel(P, 'compare', SB.OPS.map((n) => opt(n, v)).join(''));
+      case 'rgb': return sel(P, 'colour', Object.keys(SB.RGB).map((n) => opt(n, v)).join(''));
+      case 'fill': return sel(P, 'outline or filled', opt('outline', v, 'an outline') + opt('filled', v, 'a filled'));
       case 'num': return `<input type="number" step="any" ${P} value="${Number(v) || 0}" aria-label="number">`;
       case 'text': return `<input type="text" ${P} value="${esc(v)}" maxlength="40" aria-label="words to print">`;
       case 'value': {
@@ -366,11 +376,11 @@
   function renderProgram() {
     progEl.innerHTML = `<div class="stack root" data-list="root">${ws().program.map(blkHtml).join('')}</div>`;
   }
-  function renderPalette() {
-    paletteEl.innerHTML = SB.CATS.map((c) =>
-      `<div class="pal-cat">${c.name}</div>` +
-      Object.entries(SB.BLOCKS).filter(([, d]) => d.cat === c.id).map(([t, d]) => `<button type="button" class="pal-item cat-${d.cat}" data-type="${t}">${d.label}</button>`).join('')
-    ).join('');
+  function renderPalette() { // only the blocks this board has
+    paletteEl.innerHTML = SB.CATS.map((c) => {
+      const items = Object.entries(SB.BLOCKS).filter(([t, d]) => d.cat === c.id && SB.blockOnBoard(t));
+      return items.length ? `<div class="pal-cat">${c.name}</div>` + items.map(([t, d]) => `<button type="button" class="pal-item cat-${d.cat}" data-type="${t}">${d.label}</button>`).join('') : '';
+    }).join('');
   }
 
   function findBlock(id, list) {
@@ -688,7 +698,7 @@
     stop();
     const w = ws();
     outEl.innerHTML = '';
-    if (!powered()) { log('The board has no power, so nothing can run. On the bench, click the computer (USB cable) or the 9V battery to plug it in.', 'warn'); showTab('out'); return; }
+    if (!powered()) { log(`The board has no power, so nothing can run. On the bench, click the computer (USB cable) or the ${SB.board.plugs.alt.label.toLowerCase()} to plug it in.`, 'warn'); showTab('out'); return; }
     if (pyMode()) { // make sure the blocks match what has just been typed
       clearTimeout(pyTimer); applyPy(edText.value);
       if (pyErr) { log(`Your Python has a problem on line ${pyErr.line}, so it cannot run yet. ${pyErr.msg}`, 'warn'); showTab('out'); return; }
@@ -697,34 +707,38 @@
     const issues = SB.benchIssues(w.bench, w.program);
     if (issues.length) { log('Bench check found something to fix:', 'warn'); issues.forEach((i) => log('• ' + i, 'warn')); showTab('out'); }
     else log('Bench check passed. Running your program.', 'ok');
-    if (!power().usb) log('Running on battery power. On a real board the program must already have been sent over USB.', 'ok');
+    if (!power().usb) log(`Running on ${SB.board.plugs.alt.kind === 'bank' ? 'a power bank' : 'battery power'}. On a real board the program must already have been sent over USB from a computer.`, 'ok');
     mem = {};
     audioStart();
     const r = (runner = new SB.Runner(SB.clone(w.program), hw, { onBlock: highlight }));
     running = true; setRunUi(); dirty();
     r.run().then((res) => {
       if (runner !== r) return;
-      if (res === 'done') { log('Program finished. Put your blocks inside “repeat forever” to keep it going.', 'ok'); runner = null; running = false; hw.silence(); highlight(null); setRunUi(); dirty(); }
+      if (res === 'done') { observeMission(); log('Program finished. Put your blocks inside “repeat forever” to keep it going.', 'ok'); runner = null; running = false; hw.silence(); highlight(null); setRunUi(); dirty(); }
     }).catch((err) => { log('Something went wrong: ' + err.message, 'warn'); stop(); });
   }
   hw.onPrint = (t) => log(t);
   runBtn.addEventListener('click', () => (running ? stop() : run()));
 
   /* ---------- missions panel ---------- */
-  const DRAWER = [['led', 'Red LED', 'red'], ['led', 'Yellow LED', 'yellow'], ['led', 'Green LED', 'green'], ['led', 'Blue LED', 'blue'], ['button', 'Button'], ['buzzer', 'Buzzer'], ['knob', 'Knob'], ['light', 'Light sensor'], ['servo', 'Servo'], ['dist', 'Distance sensor'], ['motion', 'Motion sensor']];
+  const DRAWER = [['led', 'Red LED', 'red'], ['led', 'Yellow LED', 'yellow'], ['led', 'Green LED', 'green'], ['led', 'Blue LED', 'blue'], ['button', 'Button'], ['buzzer', 'Buzzer'], ['knob', 'Knob'], ['light', 'Light sensor'], ['servo', 'Servo'], ['dist', 'Distance sensor'], ['motion', 'Motion sensor'], ['oled', 'OLED screen']];
+  const drawer = () => DRAWER.filter(([t]) => !SB.PARTS[t].boards || SB.PARTS[t].boards.includes(SB.board.id));
   function renderPanel() {
     const m = mission();
     if (m) {
-      const n = SB.MISSIONS.length;
+      // one row of numbered circles per board
+      const groups = Object.values(SB.BOARDS).map((bd) => ({ bd, list: SB.MISSIONS.map((x, i) => ({ x, i })).filter((e) => (e.x.board || 'uno') === bd.id) })).filter((g) => g.list.length);
+      const mine = groups.find((g) => g.bd.id === (m.board || 'uno')), n = mine.list.length, at = mine.list.findIndex((e) => e.i === store.mi) + 1;
       panel.innerHTML =
-        `<div class="mis-top"><div class="chips">${SB.MISSIONS.map((x, i) => `<button type="button" class="chip${i === store.mi ? ' cur' : ''}${store.done[x.id] ? ' done' : ''}" data-go="${i}" title="${esc(x.title)}" aria-label="Mission ${i + 1}: ${esc(x.title)}">${i + 1}</button>`).join('')}</div>` +
+        `<div class="mis-top"><div class="chip-groups">${groups.map((g) => `<div class="chips"><span class="chip-label">${esc(g.bd.name)}</span>${g.list.map((e, k) => `<button type="button" class="chip${e.i === store.mi ? ' cur' : ''}${store.done[e.x.id] ? ' done' : ''}" data-go="${e.i}" title="${esc(e.x.title)}" aria-label="${esc(g.bd.name)} mission ${k + 1}: ${esc(e.x.title)}">${k + 1}</button>`).join('')}</div>`).join('')}</div>` +
         `<div id="doneBox"></div><div class="spacer"></div><button type="button" class="link" data-do="answer">Show me the answer</button><button type="button" class="link" data-do="restart">Start over</button></div>` +
-        `<div class="mis-body"><div><p class="eyebrow">Mission ${store.mi + 1} of ${n}</p><h2>${esc(m.title)}</h2><p class="story">${esc(m.story)}</p></div>` +
+        `<div class="mis-body"><div><p class="eyebrow">${esc(mine.bd.name)} mission ${at} of ${n}</p><h2>${esc(m.title)}</h2><p class="story">${esc(m.story)}</p></div>` +
         `<ol class="steps">${m.steps.map((s) => `<li class="step"><span class="tick" aria-hidden="true"></span><div><p>${esc(s.text)}</p><p class="need" hidden></p><details><summary>Hint</summary><p>${esc(s.hint)}</p></details></div></li>`).join('')}</ol></div>`;
     } else {
       panel.innerHTML =
-        `<p class="eyebrow">Free build</p><h2>Parts drawer</h2>` +
-        `<div class="drawer">${DRAWER.map(([t, label, c]) => `<button type="button" data-add="${t}"${c ? ` data-color="${c}"` : ''}>${c ? `<span class="sw" style="background:${SB.LED_COLORS[c]}"></span>` : ''}${label}</button>`).join('')}</div>` +
+        `<div class="free-top"><div><p class="eyebrow">Free build</p><h2>Parts drawer</h2></div><div class="spacer"></div><span class="pick-label">Board</span>` +
+        `<div class="seg light" role="group" aria-label="Board">${Object.values(SB.BOARDS).map((bd) => `<button type="button" data-board="${bd.id}" class="${bd.id === store.freeBoard ? 'on' : ''}">${esc(bd.name)}</button>`).join('')}</div></div>` +
+        `<div class="drawer">${drawer().map(([t, label, c]) => `<button type="button" data-add="${t}"${c ? ` data-color="${c}"` : ''}>${c ? `<span class="sw" style="background:${SB.LED_COLORS[c]}"></span>` : ''}${label}</button>`).join('')}</div>` +
         `<p class="story">Add parts, drag them where you like, wire them up and program anything. Your bench is saved in this browser.</p>` +
         `<div class="row"><button type="button" class="btn soft" data-do="clearBench">Clear the bench</button><button type="button" class="btn soft" data-do="clearProg">Clear the program</button></div>`;
     }
@@ -773,11 +787,13 @@
 
   /* ---------- parts bar: shown down the left of the expanded bench in Free build ---------- */
   const partsBar = $('#partsBar');
-  partsBar.innerHTML = '<p class="pb-title">Parts</p><p class="pb-tip">drag onto the mat</p>' + DRAWER.map(([type, label, color]) => {
+  function renderPartsBar() {
+   partsBar.innerHTML = '<p class="pb-title">Parts</p><p class="pb-tip">drag onto the mat</p>' + drawer().map(([type, label, color]) => {
     const d = SB.PARTS[type], p = SB.makePart(type, 'thumb', { x: 0, y: 0 }, color ? { color } : {});
     return `<button type="button" class="pb-item" data-type="${type}"${color ? ` data-color="${color}"` : ''} title="Drag ${esc(label)} onto the mat">` +
       `<svg viewBox="-2 -2 ${d.w + 4} ${d.h + 4}" aria-hidden="true">${d.art(p, {})}</svg><span>${esc(label)}</span></button>`;
-  }).join('');
+   }).join('');
+  }
   let pbDrag = null;
   function pbMove(e) {
     const g = pbDrag;
@@ -837,6 +853,7 @@
     if (!t) return;
     if (t.dataset.go != null) return goMission(Number(t.dataset.go));
     if (t.dataset.add) return addPart(t.dataset.add, t.dataset.color);
+    if (t.dataset.board) { stop(); store.freeBoard = t.dataset.board; return renderAll(); }
     const m = mission(), w = ws();
     switch (t.dataset.do) {
       case 'next': return goMission(store.mi + 1);
@@ -861,7 +878,9 @@
   $('#modeFree').addEventListener('click', () => setMode('free'));
 
   function renderAll() {
-    pending = null; gesture = null; infoPart = null; showTour();
+    SB.useBoard(curBoard());
+    renderPalette(); renderPartsBar();
+    pending = null; gesture = null; infoPart = null; tourKey = null; showTour();
     $('#modeMission').classList.toggle('on', store.mode === 'mission');
     $('#modeFree').classList.toggle('on', store.mode === 'free');
     document.body.classList.toggle('mode-free', store.mode === 'free');
@@ -887,17 +906,20 @@
       else if (cur !== tgt) { shown[p.id] = tgt; dirty(); }
     });
     audioTick();
-    const sig = JSON.stringify(hw.pins);
+    const sig = JSON.stringify(hw.pins) + '|' + (hw.oled ? hw.oled.rev : '') + '|' + (hw.rgb || '');
     if (sig !== lastSig) { lastSig = sig; dirty(); }
-    const m = mission();
-    if (running && m && m.observe) {
-      const part = (id) => b.parts.find((p) => p.id === id) || { input: {}, id, type: 'none' };
-      const v = (id) => SB.view(b, hw, part(id));
-      try {
-        m.observe({ bench: b, hw, mem, got: w.got, t: performance.now(), part, level: (id) => v(id).level || 0, freq: (id) => v(id).freq || 0, angle: (id) => v(id).angle });
-      } catch (e) { /* a part was removed mid-run */ }
-      refreshSteps();
-    }
+    if (running) observeMission();
+  }
+  /* let the mission look at what the circuit is doing right now */
+  function observeMission() {
+    const m = mission(), w = ws(), b = w.bench;
+    if (!m || !m.observe) return;
+    const part = (id) => b.parts.find((p) => p.id === id) || { input: {}, id, type: 'none' };
+    const v = (id) => SB.view(b, hw, part(id));
+    try {
+      m.observe({ bench: b, hw, mem, got: w.got, t: performance.now(), part, level: (id) => v(id).level || 0, freq: (id) => v(id).freq || 0, angle: (id) => v(id).angle, screenOn: (id) => !!v(id).on });
+    } catch (e) { /* a part was removed mid-run */ }
+    refreshSteps();
   }
   setInterval(tick, 50);
   (function frame() {
@@ -905,7 +927,6 @@
     requestAnimationFrame(frame);
   })();
 
-  renderPalette();
   renderAll();
   SB.app = { run, stop, store: () => store, ws, hw }; // handy in the browser console
 })();

@@ -5,7 +5,7 @@
      ui(part, view, flipped)  controls and readouts (sliders, numbers). Never flipped. */
 (function () {
   const SB = (window.SB = window.SB || {});
-  const BOARD = SB.BOARD, K = BOARD.k, PINS = SB.PINS, COLORS = SB.LED_COLORS;
+  const UNO = SB.BOARDS.uno, BOARD = UNO.box, K = BOARD.k, PINS = UNO.pins, COLORS = SB.LED_COLORS;
 
   /* mix a hex colour toward white (t > 0) or black (t < 0) */
   function shade(hex, t) {
@@ -54,6 +54,9 @@
   }
   const pill = (x, y, w) => `<rect x="${x}" y="${y - 11}" width="${w}" height="22" rx="11" class="ui-pill"/>`;
   const uiY = (def, fl, y) => (fl ? def.h - y : y);
+
+  /* drawing helpers for other files that add parts or boards */
+  SB.kit = { shade, metal, pads, pcb, hole, smd, waves, slider, pill, uiY };
 
   /* ---- the parts ---- */
   const ART = {
@@ -201,7 +204,7 @@
   Object.entries(ART).forEach(([type, a]) => Object.assign(SB.PARTS[type], a));
 
   /* ---- the board: UNO R4 WiFi style layout ---- */
-  SB.TOUR = {
+  UNO.tour = SB.TOUR = {
     usb: { t: 'USB-C port', d: 'Plugs into your computer. The cable carries power and your program to the board.', r: [-10, 44, 38, 36] },
     jack: { t: 'Power jack', d: 'For a battery or wall adapter, so the board can run on its own, away from the computer.', r: [-10, 146, 50, 48] },
     reset: { t: 'Reset button', d: 'Starts your program again from the top.', r: [3, 7, 30, 30] },
@@ -218,7 +221,7 @@
      power = { usb: bool, batt: bool }. Each one is clickable to plug it in or pull it out. */
   SB.drawPower = function (power) {
     const any = power.usb || power.batt;
-    const usbY = BOARD.y + 62 * K, jackY = BOARD.y + 170 * K, portX = BOARD.x - 6 * K, jackX = BOARD.x - 8 * K;
+    const P = SB.board.plugs, usbY = P.usb.y, jackY = P.alt.y, portX = P.usb.x, jackX = P.alt.x;
     const dev = (k, on, body, label) => `<g class="power-dev${on ? ' on' : ''}${any ? '' : ' ask'}" data-act="power" data-k="${k}"><title>${on ? 'Click to unplug' : 'Click to plug in'}</title>${body}` +
       `<text x="48" y="${label.y}" text-anchor="middle" class="p-name">${label.t}</text><text x="48" y="${label.y + 11}" text-anchor="middle" class="p-tip">${on ? 'plugged in' : 'click to plug in'}</text></g>`;
     // computer: a small laptop with code on its screen
@@ -229,6 +232,17 @@
       `<rect x="16" y="${usbY - 36}" width="62" height="40" rx="2" fill="${power.usb ? '#101820' : '#1b2026'}"/>` +
       (power.usb ? [[20, 0, 22, '#ff9d5c'], [26, 7, 30, '#7cc7ff'], [26, 14, 18, '#9be28c'], [20, 21, 26, '#ff9d5c'], [26, 28, 34, '#d7e0ea']].map(([x, dy, w, c]) => `<rect x="${x}" y="${usbY - 31 + dy}" width="${w}" height="3" rx="1.5" fill="${c}"/>`).join('') : '') +
       `<path d="M4 ${usbY + 8}h86l4 9a3 3 0 0 1-3 4H3a3 3 0 0 1-3-4z" fill="url(#sbMetal)" stroke="#6b7580" stroke-width=".8"/><rect x="36" y="${usbY + 13}" width="22" height="4" rx="2" fill="#aab3bd"/>`;
+    if (P.alt.kind === 'bank') { // a USB power bank on the board's second USB-C port
+      const qx = power.batt ? jackX - 20 : jackX - 46, qy = jackY;
+      const cable = `M74 ${qy + 12}C96 ${qy + 12} ${qx - 22} ${qy} ${qx} ${qy}`;
+      const bank = `<path d="${cable}" fill="none" stroke="#0c0d0f" stroke-width="5.500" stroke-linecap="round"/><path d="${cable}" fill="none" stroke="#e9edf1" stroke-width="3" stroke-linecap="round"/>` +
+        `<rect x="${qx - 2}" y="${qy - 8}" width="16" height="16" rx="3.500" fill="#e9edf1"/><rect x="${qx + 13}" y="${qy - 5.500}" width="9" height="11" rx="3" fill="url(#sbMetal)" stroke="#6b7580" stroke-width=".8"/>` +
+        `<rect x="22" y="${qy - 17}" width="56" height="56" rx="9" fill="#000" opacity=".28"/><rect x="20" y="${qy - 20}" width="56" height="56" rx="9" fill="#2c3a4b"/>` +
+        `<rect x="23" y="${qy - 17}" width="50" height="50" rx="7" fill="none" stroke="#fff" stroke-opacity=".14"/>` +
+        [0, 1, 2, 3].map((i) => `<circle cx="${33 + i * 10}" cy="${qy + 24}" r="2.500" fill="${power.batt ? '#7df0b0' : '#4a5a6c'}"/>`).join('') +
+        `<path d="M50 ${qy - 10}l-9 13h7l-3 11 10-14h-7z" fill="#ffcf33" opacity=".9"/>`;
+      return dev('usb', power.usb, usb, { y: usbY + 37, t: 'Computer (USB)' }) + dev('batt', power.batt, bank, { y: qy + 50, t: P.alt.label });
+    }
     // 9V battery with a snap clip and a barrel plug
     const bx = power.batt ? jackX - 24 : jackX - 50, by = jackY;
     let batt = `<path d="M60 ${by - 30}C84 ${by - 30} ${bx - 24} ${by - 2} ${bx} ${by - 2}" fill="none" stroke="#b3261e" stroke-width="2.600" stroke-linecap="round"/><path d="M60 ${by - 26}C82 ${by - 26} ${bx - 24} ${by + 2} ${bx} ${by + 2}" fill="none" stroke="#111315" stroke-width="2.600" stroke-linecap="round"/>` +
@@ -243,7 +257,11 @@
 
   const HEART = ['...XX..XX...', '..XXXXXXXX..', '..XXXXXXXX..', '..XXXXXXXX..', '...XXXXXX...', '....XXXX....', '.....XX.....', '............'];
 
-  SB.drawBoard = function (hw, running, powered) {
+  /* where the power plugs go in, and what the second power source is */
+  UNO.plugs = { usb: { x: BOARD.x - 6 * K, y: BOARD.y + 62 * K }, alt: { x: BOARD.x - 8 * K, y: BOARD.y + 170 * K, kind: '9v', label: '9V battery' } };
+  SB.drawBoard = (hw, running, powered) => SB.board.draw(hw, running, powered);
+
+  UNO.draw = function (hw, running, powered) {
     const W = 360, H = 216, l13 = hw ? hw.level('D13') : 0;
     let s = `<g transform="translate(${BOARD.x} ${BOARD.y}) scale(${K})">`;
     s += `<rect x="2" y="7" width="${W}" height="${H}" rx="12" fill="#000" opacity=".3"/>`;

@@ -23,12 +23,22 @@
   }
 
   const ledWire = (id, name, pin) => [
-    { text: `Wire the ${name}’s + leg to pin ${pin}.`, hint: `Click the + leg under the LED, then click pin ${pin.slice(1)} on the board.`, check: (c) => wire(c, id, 'a') === pin },
+    { text: `Wire the ${name}’s + leg to pin ${pin}.`, hint: `Click the + leg under the LED, then click pin ${pin.replace(/\D/g, '')} on the board.`, check: (c) => wire(c, id, 'a') === pin },
     { text: `Wire the ${name}’s – leg to GND.`, hint: 'Electricity needs a way back. Any pin marked GND works.', check: (c) => gnd(c, id, 'k') },
   ];
   const powerWires = (id, name) => [
-    { text: `Give the ${name} power: 5V leg to 5V, GND leg to GND.`, hint: 'Sensors need electricity to work. Both power pins are on the bottom edge of the board.', check: (c) => SB.is5V(wire(c, id, 'vcc')) && gnd(c, id, 'gnd') },
+    { text: `Give the ${name} power: VCC leg to 5V, GND leg to GND.`, hint: 'Sensors need electricity to work. Both power pins are on the bottom edge of the board.', check: (c) => SB.is5V(wire(c, id, 'vcc')) && gnd(c, id, 'gnd') },
   ];
+
+  /* ESP32 helpers */
+  const is3V3 = (pin) => !!pin && !!SB.BOARDS.esp32.pins[pin] && SB.BOARDS.esp32.pins[pin].net === '3V3';
+  const SCREEN_WIRES = [['oled', 'gnd', 'GND1'], ['oled', 'vcc', '3V3a'], ['oled', 'scl', 'GPIO9'], ['oled', 'sda', 'GPIO8']];
+  const screenWires = () => [
+    { text: 'Give the screen power: VCC leg to 3V3, GND leg to GND.', hint: 'The 3V3 pins are at the right-hand end of the top edge. Any GND pin will do.', check: (c) => is3V3(wire(c, 'oled', 'vcc')) && gnd(c, 'oled', 'gnd') },
+    { text: 'Wire SCL to GPIO9 and SDA to GPIO8.', hint: 'These two wires carry the picture. SCL keeps time and SDA carries the data. Both pins are on the top edge.', check: (c) => wire(c, 'oled', 'scl') === 'GPIO9' && wire(c, 'oled', 'sda') === 'GPIO8' },
+  ];
+  /* true when the program draws with the given block and updates the screen afterwards */
+  const shownAfter = (c, type) => { const A = all(c), i = A.findIndex((b) => b.type === type); return i >= 0 && A.slice(i + 1).some((b) => b.type === 'oled_show'); };
 
   SB.MISSIONS = [
     {
@@ -180,6 +190,108 @@
       },
       solution: () => [B('forever', {}, [B('if', { cond: { k: 'motion', pin: 'D3' } }, [B('servo', { pin: 'D5', value: { k: 'num', v: 90 } })], [B('servo', { pin: 'D5', value: { k: 'num', v: 0 } })])])],
     },
+    /* ================= ESP32-S3 missions ================= */
+    {
+      id: 'e_light', board: 'esp32', title: 'Meet the ESP32',
+      story: 'This board is small but mighty: Wi-Fi, Bluetooth, and one tiny built-in light that can glow any colour. Make it change colour.',
+      parts: [], wiring: [],
+      steps: [
+        { text: 'Program it: repeat forever, set the built-in light to one colour, wait, set it to a different colour, wait.', hint: 'The “set built-in light” block is under Lights. Use it twice, with a wait after each one.', check: (c) => new Set(looped(c).filter((b) => b.type === 'rgb').map((b) => b.f.color)).size >= 2 && count(looped(c), 'wait') >= 2 },
+        { text: 'Press Run and watch the RGB light change colour.', hint: 'The light is on the board, near the BOOT and RST buttons.', check: (c) => c.got.two },
+      ],
+      observe(o) {
+        const c = o.hw.rgb && o.hw.rgb.some((v) => v > 0) ? o.hw.rgb.join() : '';
+        if (c) { o.mem.seen = o.mem.seen || {}; o.mem.seen[c] = true; }
+        if (Object.keys(o.mem.seen || {}).length >= 2) o.got.two = true;
+      },
+      solution: () => [B('forever', {}, [B('rgb', { color: 'red' }), B('wait', { secs: 0.5 }), B('rgb', { color: 'blue' }), B('wait', { secs: 0.5 })])],
+    },
+    {
+      id: 'e_blink', board: 'esp32', title: 'Pins by number',
+      story: 'On an ESP32 the pins are called GPIO and each has a number. They work at 3.3 volts, which is plenty for an LED.',
+      parts: [{ id: 'led', type: 'led', color: 'green', slot: [0, 3] }],
+      wiring: [['led', 'a', 'GPIO4'], ['led', 'k', 'GND1']],
+      steps: [
+        ...ledWire('led', 'green LED', 'GPIO4'),
+        { text: 'Build a blink program for pin GPIO4.', hint: 'Repeat forever: turn pin GPIO4 ON, wait, turn pin GPIO4 OFF, wait.', check: (c) => has(looped(c), 'pin_on', (f) => f.pin === 'GPIO4' && f.state === 'on') && has(looped(c), 'pin_on', (f) => f.pin === 'GPIO4' && f.state === 'off') && count(looped(c), 'wait') >= 2 },
+        { text: 'Press Run. The green LED should blink three times.', hint: 'Nothing happening? Look at the Output tab. It tells you which wire is wrong.', check: (c) => c.got.blink },
+      ],
+      observe(o) { if (blink(o.mem, 'led', o.level('led') > 0.5, o.t) >= 3) o.got.blink = true; },
+      solution: () => [B('forever', {}, [B('pin_on', { pin: 'GPIO4', state: 'on' }), B('wait', { secs: 0.5 }), B('pin_on', { pin: 'GPIO4', state: 'off' }), B('wait', { secs: 0.5 })])],
+    },
+    {
+      id: 'e_hello', board: 'esp32', title: 'Hello, screen',
+      story: 'An OLED screen is a grid of 128 by 64 tiny lights. It needs just four wires: two for power and two for talking to the board.',
+      parts: [{ id: 'oled', type: 'oled', slot: [0, 2] }],
+      wiring: SCREEN_WIRES,
+      steps: [
+        ...screenWires(),
+        { text: 'Program it: clear the screen, write your name, then update the screen.', hint: 'Three blocks from the Screen group, in that order. “Update the screen” goes last: your drawing stays hidden until then.', check: (c) => shownAfter(c, 'oled_text') },
+        { text: 'Press Run and read your words on the screen.', hint: 'Blank screen? Check the Output tab, and make sure “update the screen” comes after “write”.', check: (c) => c.got.words },
+      ],
+      observe(o) { if (o.screenOn('oled') && o.hw.oled.shownWords.join('').trim() && o.hw.oled.litCount() > 0) o.got.words = true; },
+      solution: () => [B('oled_clear'), B('oled_text', { text: 'Hello!', x: 0, y: 0 }), B('oled_text', { text: 'I am an ESP32', x: 0, y: 16 }), B('oled_show')],
+    },
+    {
+      id: 'e_count', board: 'esp32', title: 'Counter',
+      story: 'Screens are best when they change. Keep a number in a variable, show it, add one, and do it again.',
+      parts: [{ id: 'oled', type: 'oled', slot: [0, 2] }],
+      wiring: SCREEN_WIRES,
+      steps: [
+        ...screenWires(),
+        { text: 'Program it: repeat forever, clear the screen, write the value of count, update the screen, change count by 1, wait 1 second.', hint: 'Use “write a value” and leave it on the variable count. Clearing first wipes the old number so they do not pile up.', check: (c) => has(looped(c), 'oled_value', (f) => f.value.k === 'var') && has(looped(c), 'oled_show') && has(looped(c), 'change_var') && has(looped(c), 'oled_clear') },
+        { text: 'Press Run and watch it count up to 3.', hint: 'Each second the number on the screen should go up by one.', check: (c) => c.got.counted },
+      ],
+      observe(o) {
+        if (!o.screenOn('oled')) return;
+        // any number on the screen counts, so a label such as "Score" next to it is fine
+        o.hw.oled.shownWords.filter((t) => /^-?\d+(\.\d+)?$/.test(t.trim())).forEach((t) => { o.mem.nums = o.mem.nums || {}; o.mem.nums[t.trim()] = true; });
+        if (Object.keys(o.mem.nums || {}).length >= 3) o.got.counted = true;
+      },
+      solution: () => [B('forever', {}, [B('oled_clear'), B('oled_value', { value: { k: 'var', name: 'count' }, x: 0, y: 16 }), B('oled_show'), B('change_var', { name: 'count', by: 1 }), B('wait', { secs: 1 })])],
+    },
+    {
+      id: 'e_meter', board: 'esp32', title: 'Knob meter',
+      story: 'Turn a reading into a picture. A knob gives a number from 0 to 100; draw it as a bar that grows and shrinks.',
+      parts: [{ id: 'oled', type: 'oled', slot: [0, 2] }, { id: 'knob', type: 'knob', slot: [1, 3] }],
+      wiring: [...SCREEN_WIRES, ['knob', 'vcc', '3V3b'], ['knob', 'out', 'GPIO1'], ['knob', 'gnd', 'GND4']],
+      steps: [
+        ...screenWires(),
+        { text: 'Give the knob power: VCC leg to 3V3, GND leg to GND.', hint: 'Use 3V3, not 5V. An ESP32 pin can be damaged by more than 3.3 volts, and the knob passes on whatever it is given.', check: (c) => is3V3(wire(c, 'knob', 'vcc')) && gnd(c, 'knob', 'gnd') },
+        { text: 'Wire the knob’s OUT leg to GPIO1.', hint: 'Only GPIO1 to GPIO10 can measure how much. GPIO1 is on the bottom edge.', check: (c) => wire(c, 'knob', 'out') === 'GPIO1' },
+        { text: 'Program it: repeat forever, clear the screen, draw a bar whose length is the knob on GPIO1, update the screen, wait 0.1 seconds.', hint: 'The “draw a bar” block already has “knob on” in its length box. Check the pin says GPIO1.', check: (c) => has(looped(c), 'oled_bar', (f) => analog(f.value, 'GPIO1')) && has(looped(c), 'oled_show') && has(looped(c), 'oled_clear') },
+        { text: 'Press Run. Slide the knob all the way down, then all the way up.', hint: 'The bar should shrink to almost nothing and grow to fill the screen.', check: (c) => c.got.low && c.got.high },
+      ],
+      observe(o) {
+        if (!o.screenOn('oled')) return;
+        const k = o.part('knob').input.value, lit = o.hw.oled.litCount();
+        if (k <= 15 && lit < 350 && o.hw.oled.shows > 0) o.got.low = true;
+        if (k >= 85 && lit > 700) o.got.high = true;
+      },
+      solution: () => [B('forever', {}, [B('oled_clear'), B('oled_text', { text: 'Knob', x: 0, y: 0 }), B('oled_bar', { y: 24, value: { k: 'knob', pin: 'GPIO1' } }), B('oled_show'), B('wait', { secs: 0.1 })])],
+    },
+    {
+      id: 'e_daynight', board: 'esp32', title: 'Day or night',
+      story: 'Put it all together: a sensor, a decision, a screen and the built-in light. Make the board announce whether it is day or night.',
+      parts: [{ id: 'oled', type: 'oled', slot: [0, 2] }, { id: 'light', type: 'light', slot: [1, 3] }],
+      wiring: [...SCREEN_WIRES, ['light', 'vcc', '3V3b'], ['light', 'out', 'GPIO2'], ['light', 'gnd', 'GND4']],
+      steps: [
+        ...screenWires(),
+        { text: 'Give the light sensor power: VCC leg to 3V3, GND leg to GND.', hint: 'Use 3V3, not 5V, just like the knob.', check: (c) => is3V3(wire(c, 'light', 'vcc')) && gnd(c, 'light', 'gnd') },
+        { text: 'Wire the light sensor’s OUT leg to GPIO2.', hint: 'GPIO2 is on the bottom edge, next to GPIO1.', check: (c) => wire(c, 'light', 'out') === 'GPIO2' },
+        { text: 'Program it: repeat forever, clear the screen. If light on GPIO2 < 40, write NIGHT, else write DAY. Then update the screen and wait 0.2 seconds.', hint: 'In the “if” block, change the question to “compare” and set the left side to “light on” GPIO2. Put one “write” block in each gap. You can also set the built-in light to a different colour in each.', check: (c) => has(looped(c), 'if', (f, b) => f.cond.k === 'cmp' && SB.valuesOf(b).some((v) => analog(v, 'GPIO2'))) && count(all(c), 'oled_text') >= 2 && has(looped(c), 'oled_show') },
+        { text: 'Press Run. Slide the sensor to dark, then to bright.', hint: 'The words on the screen should change when the light does.', check: (c) => c.got.dark && c.got.bright },
+      ],
+      observe(o) {
+        if (!o.screenOn('oled')) return;
+        const v = o.part('light').input.value, t = o.hw.oled.shownWords.join(' ').trim();
+        if (!t) return;
+        if (v <= 20) o.mem.darkText = t;
+        if (v >= 80) o.mem.brightText = t;
+        if (o.mem.darkText && o.mem.brightText && o.mem.darkText !== o.mem.brightText) { o.got.dark = true; o.got.bright = true; }
+      },
+      solution: () => [B('forever', {}, [B('oled_clear'), B('if', { cond: { k: 'cmp', a: { k: 'light', pin: 'GPIO2' }, op: '<', b: { k: 'num', v: 40 } } }, [B('oled_text', { text: 'NIGHT', x: 40, y: 24 }), B('rgb', { color: 'blue' })], [B('oled_text', { text: 'DAY', x: 48, y: 24 }), B('rgb', { color: 'yellow' })]), B('oled_show'), B('wait', { secs: 0.2 })])],
+    },
   ];
 
   /* ---- "Still needed" messages: what an unticked coding step is missing, in plain words ---- */
@@ -257,10 +369,53 @@
       },
     },
   };
+  const screenNeed = (c, drawType, drawName) => {
+    const A = all(c);
+    if (!has(A, drawType)) return `Add a “${drawName}” block.`;
+    if (!has(A, 'oled_show')) return 'Add “update the screen”. Your drawing stays hidden until then.';
+    if (!shownAfter(c, drawType)) return 'Move “update the screen” so it comes after the drawing blocks.';
+    return null;
+  };
+  const loopNeed = (c) => (has(all(c), 'forever') ? null : 'Add a “repeat forever” block and put your blocks inside it.');
+  Object.assign(NEED, {
+    e_light: {
+      0: (c) => {
+        const L = looped(c), colours = new Set(L.filter((b) => b.type === 'rgb').map((b) => b.f.color)).size;
+        if (!has(all(c), 'forever')) return loopNeed(c);
+        if (colours === 0) return 'Put a “set built-in light” block inside the loop.';
+        if (colours < 2) return 'Use a second “set built-in light” block with a different colour.';
+        const n = count(L, 'wait');
+        return n < 2 ? `You need a “wait” after each colour, so two in total. You have ${n}.` : null;
+      },
+    },
+    e_blink: { 2: (c) => blinkNeed(c, 'GPIO4') },
+    e_hello: { 2: (c) => screenNeed(c, 'oled_text', 'write words') },
+    e_count: {
+      2: (c) => loopNeed(c) || screenNeed(c, 'oled_value', 'write a value')
+        || (!has(looped(c), 'oled_clear') ? 'Add “clear the screen” at the start of the loop, or the numbers will pile up on top of each other.' : null)
+        || (!has(looped(c), 'change_var') ? 'Add “change count by 1” inside the loop.' : null)
+        || (!has(looped(c), 'oled_value', (f) => f.value.k === 'var') ? 'In “write a value”, choose “variable” so it shows count.' : null),
+    },
+    e_meter: {
+      4: (c) => loopNeed(c) || screenNeed(c, 'oled_bar', 'draw a bar')
+        || (!has(looped(c), 'oled_bar', (f) => analog(f.value, 'GPIO1')) ? 'In “draw a bar”, set the length to “knob on” GPIO1.' : null)
+        || (!has(looped(c), 'oled_clear') ? 'Add “clear the screen” at the start of the loop, or the bar can never shrink.' : null),
+    },
+    e_daynight: {
+      4: (c) => loopNeed(c)
+        || ifNeed(c, (f, b) => f.cond.k === 'cmp' && SB.valuesOf(b).some((v) => analog(v, 'GPIO2')), '“compare”, with “light on” GPIO2 on the left')
+        || (count(all(c), 'oled_text') < 2 ? 'Put a “write words” block in each gap of the “if”: one for night, one for day.' : null)
+        || screenNeed(c, 'oled_text', 'write words'),
+    },
+  });
   SB.MISSIONS.forEach((m) => Object.entries(NEED[m.id] || {}).forEach(([i, fn]) => { m.steps[i].need = fn; }));
 
   /* Every mission starts the same way: a board does nothing until it has power. */
-  SB.MISSIONS.forEach((m) => m.steps.unshift({
+  SB.MISSIONS.forEach((m) => m.steps.unshift(m.board === 'esp32' ? {
+    text: 'Give the board power: click the computer or the power bank on the bench.',
+    hint: 'Either USB-C port powers the board. The computer also sends your program down its cable. A power bank brings power only, so the board can run on its own. The red PWR light shows the board is awake.',
+    check: (c) => c.power,
+  } : {
     text: 'Give the board power: click the computer or the 9V battery on the bench.',
     hint: 'The USB cable brings power and also carries your program from the computer. A battery brings power only, so the board can run on its own. The green ON light shows the board is awake.',
     check: (c) => c.power,

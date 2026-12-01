@@ -169,6 +169,11 @@ body.max-bench.mode-free .tour-card { left: 130px; }
 .b-pin.v5 { fill: #ffab9e; }
 .b-pin.gnd { fill: #b9c8d4; font-size: 8.5px; }
 
+.b-pin.e { font-size: 9px; }
+.b-pin.e.gnd, .b-pin.e.v5, .b-pin.e.rsv { font-size: 7px; }
+.b-pin.rsv { fill-opacity: .36; }
+.e-mod { font: 700 11px var(--f-mono); fill: #46525e; }
+.e-mod.s { font-size: 6.5px; font-weight: 400; }
 .part { cursor: grab; }
 .leg { stroke: #9aa3ad; stroke-width: 3.4; stroke-linecap: round; }
 .ui-pill { fill: rgba(6, 14, 20, .66); }
@@ -216,6 +221,13 @@ body.max-bench.mode-free .tour-card { left: 130px; }
 .panel { flex: none; height: 236px; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; }
 .mis-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 10px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip-groups { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.chip-label { align-self: center; margin-right: 2px; font: 700 11px var(--f-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
+.free-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.pick-label { font: 700 12px var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+.seg.light { background: #e3e8ee; }
+.seg.light button { color: var(--ink-2); padding: 5px 12px; }
+.seg.light button.on { background: var(--ink); color: #fff; }
 .chip { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--line); background: #fff; font-weight: 700; padding: 0; }
 .chip.done { background: var(--ok); border-color: var(--ok); color: #fff; }
 .chip.cur { border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink); }
@@ -253,7 +265,7 @@ body.max-bench.mode-free .tour-card { left: 130px; }
   box-shadow: inset 0 -2px 0 rgba(0,0,0,.2);
 }
 .cat-ctrl { --c: #a66d00; } .cat-out { --c: #d1432c; } .cat-sound { --c: #b33a84; }
-.cat-move { --c: #157c77; } .cat-say { --c: #4c54bd; } .cat-var { --c: #586674; }
+.cat-screen { --c: #0e7396; } .cat-move { --c: #157c77; } .cat-say { --c: #4c54bd; } .cat-var { --c: #586674; }
 
 .blk { background: var(--c); color: #fff; border-radius: 11px; margin-bottom: 6px; box-shadow: inset 0 -2px 0 rgba(0,0,0,.2); width: fit-content; min-width: 190px; max-width: 100%; }
 .blk-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 7px 8px 7px 11px; font-weight: 700; font-size: 14px; cursor: grab; touch-action: none; border-radius: 11px; }

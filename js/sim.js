@@ -8,12 +8,15 @@
     const w = bench.wires.find((w) => w.part === partId && w.term === term);
     return w ? w.pin : null;
   });
-  const isSig = (pin) => !!pin && /^[DA]\d/.test(pin);
-  const powered = (bench, p) => SB.is5V(pinOf(bench, p.id, 'vcc')) && SB.isGnd(pinOf(bench, p.id, 'gnd'));
+  const isSig = (pin) => !!pin && (SB.isDigital(pin) || SB.isAnalog(pin));
+  const powered = (bench, p) => SB.isPower(pinOf(bench, p.id, 'vcc')) && SB.isGnd(pinOf(bench, p.id, 'gnd'));
+  /* is the screen wired to power and to the board's two I2C pins? */
+  const oledWired = (bench, p) => !!SB.board.i2c && powered(bench, p) && pinOf(bench, p.id, 'scl') === SB.board.i2c.scl && pinOf(bench, p.id, 'sda') === SB.board.i2c.sda;
 
   class Hardware {
-    constructor(getBench) { this.getBench = getBench; this.pins = {}; this.onPrint = null; this.printed = 0; this.powered = false; }
-    reset() { this.pins = {}; this.printed = 0; }
+    constructor(getBench) { this.getBench = getBench; this.onPrint = null; this.powered = false; this.reset(); }
+    reset() { this.pins = {}; this.printed = 0; this.rgb = null; this.oled = SB.Oled ? new SB.Oled() : null; }
+    setRgb(r, g, b) { this.rgb = [r, g, b].map((c) => clamp(Math.round(Number(c) || 0), 0, 255)); }
     pin(p) { return this.pins[p] || (this.pins[p] = { mode: null, v: 0, duty: 0, freq: 0, angle: null }); }
     write(p, on) { Object.assign(this.pin(p), { mode: 'out', v: on ? 1 : 0 }); }
     pwm(p, pct) { Object.assign(this.pin(p), { mode: 'pwm', duty: clamp(Number(pct) || 0, 0, 100) / 100 }); }
@@ -59,8 +62,8 @@
     if (p.type === 'led') {
       const a = pin('a'), k = pin('k');
       if (!SB.isGnd(k)) return { level: 0 };
-      // the 5V pin only has electricity when the board itself is powered
-      return { level: SB.is5V(a) ? (hw.powered ? 1 : 0) : /^D/.test(a || '') ? hw.level(a) : 0 };
+      // a power pin only has electricity when the board itself is powered
+      return { level: SB.isPower(a) ? (hw.powered ? 1 : 0) : SB.isDigital(a) ? hw.level(a) : 0 };
     }
     if (p.type === 'buzzer') {
       const a = pin('pos'), s = a && hw.pins[a];
@@ -70,55 +73,73 @@
       const a = pin('sig'), s = a && hw.pins[a];
       return { angle: powered(bench, p) && s && s.mode === 'servo' ? s.angle : null };
     }
+    if (p.type === 'oled') return { on: !!(hw.powered && hw.oled && oledWired(bench, p)) };
     return {};
   };
 
   /* Friendly wiring problems, checked when Run is pressed. */
   SB.benchIssues = function (bench, program) {
-    const out = [], u = SB.scan(program);
+    const out = [], u = SB.scan(program), board = SB.board, esp = board.id === 'esp32';
     const name = (p) => SB.PARTS[p.type].name(p);
+    const dig = `a digital pin (${board.dHint})`, ana = `an analog pin (${board.aHint})`;
     bench.parts.forEach((p) => {
       const pin = (t) => pinOf(bench, p.id, t), n = name(p);
       const terms = SB.PARTS[p.type].terms.map((t) => pin(t.id));
       if (terms.every((t) => !t)) { out.push(`${n} has no wires yet.`); return; }
-      const needPower = () => {
-        if (!SB.is5V(pin('vcc'))) out.push(`${n}: the 5V leg needs a wire to the 5V pin.`);
+      const needPower = (best) => {
+        if (!SB.isPower(pin('vcc'))) out.push(`${n}: the VCC leg needs a wire to the ${best || board.power} pin.`);
         if (!SB.isGnd(pin('gnd'))) out.push(`${n}: the GND leg needs a wire to a GND pin.`);
       };
       if (p.type === 'led') {
         if (SB.isGnd(pin('a')) && isSig(pin('k'))) out.push(`${n} is in backwards. Swap the two wires: + goes to the numbered pin, – goes to GND.`);
         else {
-          if (!pin('a')) out.push(`${n}: the + leg needs a wire to a digital pin.`);
-          else if (/^A/.test(pin('a'))) out.push(`${n}: the + leg is on an analog pin. Move it to a digital pin (D2–D13).`);
+          if (!pin('a')) out.push(`${n}: the + leg needs a wire to ${dig}.`);
+          else if (!SB.isDigital(pin('a')) && SB.isAnalog(pin('a'))) out.push(`${n}: the + leg is on an analog pin. Move it to ${dig}.`);
           if (!SB.isGnd(pin('k'))) out.push(`${n}: the – leg needs a wire to a GND pin.`);
         }
       } else if (p.type === 'button') {
         const a = pin('p1'), b = pin('p2');
         if (!((isSig(a) && SB.isGnd(b)) || (isSig(b) && SB.isGnd(a)))) out.push(`${n}: one leg goes to a digital pin, the other leg goes to GND.`);
       } else if (p.type === 'buzzer') {
-        if (!isSig(pin('pos'))) out.push(`${n}: the + leg needs a wire to a digital pin.`);
+        if (!isSig(pin('pos'))) out.push(`${n}: the + leg needs a wire to ${dig}.`);
         if (!SB.isGnd(pin('neg'))) out.push(`${n}: the – leg needs a wire to a GND pin.`);
       } else if (p.type === 'knob' || p.type === 'light') {
         needPower();
-        if (!/^A/.test(pin('out') || '')) out.push(`${n}: the OUT leg needs a wire to an analog pin (A0–A5).`);
+        if (!SB.isAnalog(pin('out'))) out.push(`${n}: the OUT leg needs a wire to ${ana}.`);
+        if (esp && SB.is5V(pin('vcc'))) out.push(`${n}: on an ESP32, power analog sensors from 3V3, not 5V. A pin can be damaged by more than 3.3 volts.`);
       } else if (p.type === 'servo') {
-        needPower();
-        if (!/^D/.test(pin('sig') || '')) out.push(`${n}: the SIG leg needs a wire to a digital pin.`);
+        needPower('5V');
+        if (!SB.isDigital(pin('sig'))) out.push(`${n}: the SIG leg needs a wire to ${dig}.`);
       } else if (p.type === 'dist') {
-        needPower();
-        if (!/^D/.test(pin('trig') || '')) out.push(`${n}: the TRIG leg needs a wire to a digital pin.`);
-        if (!/^D/.test(pin('echo') || '')) out.push(`${n}: the ECHO leg needs a wire to a digital pin.`);
+        needPower('5V');
+        if (!SB.isDigital(pin('trig'))) out.push(`${n}: the TRIG leg needs a wire to ${dig}.`);
+        if (!SB.isDigital(pin('echo'))) out.push(`${n}: the ECHO leg needs a wire to ${dig}.`);
+        if (esp) out.push(`${n}: this works here, but a real one sends 5 volts back on ECHO, which is too much for an ESP32 pin. Use the 3.3 volt version of the sensor, or a level shifter.`);
       } else if (p.type === 'motion') {
         needPower();
-        if (!/^D/.test(pin('out') || '')) out.push(`${n}: the OUT leg needs a wire to a digital pin.`);
+        if (!SB.isDigital(pin('out'))) out.push(`${n}: the OUT leg needs a wire to ${dig}.`);
+      } else if (p.type === 'oled') {
+        needPower('3V3');
+        if (!board.i2c) out.push(`${n}: this board has no screen pins set up in Sparkbench yet. Use it with the ESP32-S3 board.`);
+        else {
+          if (pin('scl') !== board.i2c.scl) out.push(`${n}: the SCL leg needs a wire to ${board.i2c.scl}.`);
+          if (pin('sda') !== board.i2c.sda) out.push(`${n}: the SDA leg needs a wire to ${board.i2c.sda}.`);
+        }
       }
     });
+    // wires that end on a pin the board keeps for itself
+    const special = new Set(bench.wires.map((w) => w.pin).filter((pin) => SB.PINS[pin] && SB.PINS[pin].note));
+    special.forEach((pin) => out.push(`${SB.PINS[pin].label === String(SB.pinNum(pin)) ? pin : SB.PINS[pin].label} is a special pin. ${SB.PINS[pin].note} Pick another pin.`));
     const used = new Set([...u.out, ...u.pwm, ...u.tone, ...u.servo, ...u.button, ...u.motion, ...u.adc]);
     u.dist.forEach((d) => { used.add(d.trig); used.add(d.echo); });
     used.forEach((pin) => {
-      if (pin === 'D13' && (u.out.has(pin) || u.pwm.has(pin))) return; // built-in LED
+      if (pin === board.led && (u.out.has(pin) || u.pwm.has(pin))) return; // built-in LED
       if (!bench.wires.some((w) => w.pin === pin)) out.push(`Your code uses pin ${pin}, but nothing is wired to ${pin}.`);
     });
+    if (u.oled) {
+      if (!bench.parts.some((p) => p.type === 'oled')) out.push('Your code draws on a screen, but there is no screen on the bench.');
+      if (u.oledDraws && !u.oledShows) out.push('Your code draws on the screen but never uses “update the screen”. Nothing appears until you do.');
+    }
     return out;
   };
 
@@ -187,6 +208,15 @@
         case 'print_val': { const v = this.val(f.value); hw.print(Number.isInteger(v) ? v : Math.round(v * 100) / 100); break; }
         case 'set_var': this.vars[f.name] = this.val(f.value); break;
         case 'change_var': this.vars[f.name] = (this.vars[f.name] || 0) + (Number(f.by) || 0); break;
+        case 'rgb': hw.setRgb(...(SB.RGB[f.color] || SB.RGB.off)); break;
+        case 'oled_clear': hw.oled.fill(0); break;
+        case 'oled_text': hw.oled.text(f.text, f.x, f.y); break;
+        case 'oled_value': { const v = this.val(f.value); hw.oled.text(Number.isInteger(v) ? v : Math.round(v * 100) / 100, f.x, f.y); break; }
+        case 'oled_bar': hw.oled.rect(0, Number(f.y) || 0, Math.floor(clamp(this.val(f.value), 0, 100) * 128 / 100), 8, true); break;
+        case 'oled_box': hw.oled.rect(Number(f.x) || 0, Number(f.y) || 0, Number(f.w) || 0, Number(f.h) || 0, f.fill === 'filled'); break;
+        case 'oled_line': hw.oled.line(Number(f.x1) || 0, Number(f.y1) || 0, Number(f.x2) || 0, Number(f.y2) || 0); break;
+        case 'oled_dot': hw.oled.px(this.val(f.x), this.val(f.y), 1); break;
+        case 'oled_show': hw.oled.show(); break;
       }
     }
   }
