@@ -29,6 +29,8 @@
     return last != null && SB.MISSIONS[last] && boardOf(last) === board ? last : Math.max(0, SB.MISSIONS.findIndex((x, i) => boardOf(i) === board));
   }
   if (boardOf(store.mi) !== store.board) store.mi = missionFor(store.board);
+  // Put the saved board on the bench straight away: everything below reads pins from the current board.
+  SB.useBoard(store.board);
   let saveTimer = null;
   function save() {
     clearTimeout(saveTimer);
@@ -42,6 +44,28 @@
   const power = () => { const w = ws(); return w.power || (w.power = { usb: false, batt: false }); };
   const powered = () => { const p = power(); return !!(p.usb || p.batt); };
   const mission = () => (store.mode === 'mission' ? SB.MISSIONS[store.mi] : null);
+  /* Make a saved bench and program safe to use: drop anything this version, or this board, does not know. */
+  function repair(w) {
+    if (!w.bench || !Array.isArray(w.bench.parts)) w.bench = { parts: [], wires: [] };
+    if (!Array.isArray(w.bench.wires)) w.bench.wires = [];
+    if (!Array.isArray(w.program)) w.program = [];
+    if (!w.got || typeof w.got !== 'object') w.got = {};
+    const b = w.bench;
+    b.parts = b.parts.filter((p) => p && SB.PARTS[p.type] && typeof p.x === 'number' && typeof p.y === 'number');
+    b.parts.forEach((p) => { if (!p.input || typeof p.input !== 'object') p.input = {}; if (p.input.pressed) p.input.pressed = false; });
+    b.wires = b.wires.filter((x) => {
+      const p = x && b.parts.find((p) => p.id === x.part);
+      return !!p && SB.PARTS[p.type].terms.some((t) => t.id === x.term) && !!SB.PINS[x.pin];
+    });
+    const keep = (list) => list.filter((blk) => blk && SB.BLOCKS[blk.type] && blk.f && typeof blk.f === 'object').map((blk) => {
+      if (SB.BLOCKS[blk.type].body) blk.body = keep(Array.isArray(blk.body) ? blk.body : []);
+      if (SB.BLOCKS[blk.type].else) blk.else = keep(Array.isArray(blk.else) ? blk.else : []);
+      return blk;
+    });
+    w.program = keep(w.program);
+    return w;
+  }
+
   /* which board is on the bench: each mission names its own; Free build has a picker and one bench per board */
   const curBoard = () => store.board;
   function ws() {
@@ -96,7 +120,7 @@
     let around = 0;
     b.wires.forEach((w, i) => {
       const p = b.parts.find((p) => p.id === w.part);
-      if (!p) return;
+      if (!p || !SB.PINS[w.pin]) return;
       const a = SB.termPos(p, w.term), c = SB.pinPos(w.pin), col = wireColor(w.pin), B = SB.BOARD;
       let path;
       if (a.dir === c.dir && (a.dir > 0 ? a.y < B.y : a.y > B.y + B.h)) {
@@ -110,7 +134,7 @@
     b.parts.forEach((p) => SB.PARTS[p.type].terms.forEach((t) => {
       const q = SB.termPos(p, t.id);
       const pend = pending && pending.kind === 'term' && pending.part === p.id && pending.term === t.id;
-      const wire = b.wires.find((w) => w.part === p.id && w.term === t.id);
+      const wire = b.wires.find((w) => w.part === p.id && w.term === t.id && SB.PINS[w.pin]);
       // a wired leg takes the colour of its wire, so both ends of a wire match
       const fill = wire && !pend ? ` style="fill:${wireColor(wire.pin)}"` : '';
       s += `<g data-act="term" data-part="${p.id}" data-term="${t.id}" class="term${pend ? ' pend' : ''}${wire ? ' wired' : ''}"><circle cx="${q.x}" cy="${q.y}" r="13" fill="transparent"/><circle cx="${q.x}" cy="${q.y}" r="6" class="dot"${fill}/></g>`;
@@ -900,6 +924,7 @@
 
   function renderAll() {
     SB.useBoard(curBoard());
+    repair(ws());
     boardSel.value = SB.board.id;
     if (store.mode === 'mission') store.lastMi[SB.board.id] = store.mi;
     renderPalette(); renderPartsBar();
@@ -944,12 +969,15 @@
     } catch (e) { /* a part was removed mid-run */ }
     refreshSteps();
   }
-  setInterval(tick, 50);
+  // Draw everything once before the clock and the redraw loop start, so they never see a half-set-up page.
+  renderAll();
+  setInterval(() => { try { tick(); } catch (e) { console.error(e); } }, 50);
   (function frame() {
-    if (benchDirty) { benchDirty = false; renderBench(); }
+    if (benchDirty) {
+      benchDirty = false;
+      try { renderBench(); } catch (e) { console.error(e); } // one bad frame must not stop the page
+    }
     requestAnimationFrame(frame);
   })();
-
-  renderAll();
   SB.app = { run, stop, store: () => store, ws, hw }; // handy in the browser console
 })();
