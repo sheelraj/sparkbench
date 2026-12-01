@@ -10,7 +10,7 @@
 
   /* ---------- saved state ---------- */
   const KEY = 'sparkbench.v1';
-  let store = { mode: 'mission', mi: 0, done: {}, frees: {}, freeBoard: 'uno', m: {}, editor: 'blocks' };
+  let store = { mode: 'mission', mi: 0, done: {}, frees: {}, board: 'uno', lastMi: {}, m: {}, editor: 'blocks' };
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (raw && raw.m && typeof raw.mi === 'number') store = Object.assign(store, raw);
@@ -19,12 +19,23 @@
   if (store.editor !== 'python') store.editor = 'blocks';
   if (!store.frees || typeof store.frees !== 'object') store.frees = {};
   if (store.free) { store.frees.uno = store.frees.uno || store.free; delete store.free; } // from before there were two boards
-  if (!SB.BOARDS[store.freeBoard]) store.freeBoard = 'uno';
+  /* One board is chosen for the whole app (the dropdown in the top bar). The current mission always belongs to it. */
+  const boardOf = (i) => (SB.MISSIONS[i] && SB.MISSIONS[i].board) || 'uno';
+  if (!store.lastMi || typeof store.lastMi !== 'object') store.lastMi = {};
+  if (!SB.BOARDS[store.board]) store.board = store.mode === 'free' && SB.BOARDS[store.freeBoard] ? store.freeBoard : boardOf(store.mi);
+  delete store.freeBoard;
+  function missionFor(board) { // where they last were on this board, or its first mission
+    const last = store.lastMi[board];
+    return last != null && SB.MISSIONS[last] && boardOf(last) === board ? last : Math.max(0, SB.MISSIONS.findIndex((x, i) => boardOf(i) === board));
+  }
+  if (boardOf(store.mi) !== store.board) store.mi = missionFor(store.board);
   let saveTimer = null;
   function save() {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* ignore */ } }, 300);
   }
+  // do not lose the last change if the page is closed or reloaded straight after it
+  window.addEventListener('pagehide', () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* ignore */ } });
 
   delete store.power; // power used to be shared; now every mission (and the free bench) has its own
   /* Each bench starts unplugged, so powering the board is the first job in every mission. */
@@ -32,9 +43,9 @@
   const powered = () => { const p = power(); return !!(p.usb || p.batt); };
   const mission = () => (store.mode === 'mission' ? SB.MISSIONS[store.mi] : null);
   /* which board is on the bench: each mission names its own; Free build has a picker and one bench per board */
-  const curBoard = () => { const m = mission(); return m ? m.board || 'uno' : store.freeBoard; };
+  const curBoard = () => store.board;
   function ws() {
-    if (store.mode === 'free') return store.frees[store.freeBoard] || (store.frees[store.freeBoard] = { bench: { parts: [], wires: [] }, program: [], got: {} });
+    if (store.mode === 'free') return store.frees[store.board] || (store.frees[store.board] = { bench: { parts: [], wires: [] }, program: [], got: {} });
     const m = mission();
     return store.m[m.id] || (store.m[m.id] = { bench: SB.missionBench(m), program: [], got: {} });
   }
@@ -294,6 +305,7 @@
     { el: '#palette', t: 'Blocks', d: () => 'These are the pieces of your program. Drag one across, or click it to add it at the end.' },
     { el: '#program', t: 'Your program', d: () => 'Blocks run from top to bottom. Blocks inside “repeat forever” run again and again. Drag a block out to delete it.' },
     { el: '.code', t: 'MicroPython and Output', d: () => (pyMode() ? 'Type your MicroPython here. The blocks above rebuild themselves to match. The Output tab shows wiring problems and anything your program prints.' : 'This is the real code your blocks make. The Output tab shows wiring problems and anything your program prints.') },
+    { el: '#boardPick', t: 'Choose a board', d: () => 'Pick which board is on the bench. Each board has its own missions and its own Free build bench.' },
     { el: '#editorSeg', t: 'Blocks or Python', d: () => 'Choose how to write your program. Build it from blocks, or type the Python yourself and watch the blocks follow.' },
     { el: '.seg', t: 'Missions or Free build', d: () => 'Missions teach you one idea at a time. Free build is an open bench for your own inventions.' },
     { el: '#runBtn', t: 'Run', d: () => 'Starts your program on the board. Press it again to stop.' },
@@ -730,14 +742,13 @@
       const groups = Object.values(SB.BOARDS).map((bd) => ({ bd, list: SB.MISSIONS.map((x, i) => ({ x, i })).filter((e) => (e.x.board || 'uno') === bd.id) })).filter((g) => g.list.length);
       const mine = groups.find((g) => g.bd.id === (m.board || 'uno')), n = mine.list.length, at = mine.list.findIndex((e) => e.i === store.mi) + 1;
       panel.innerHTML =
-        `<div class="mis-top"><div class="chip-groups">${groups.map((g) => `<div class="chips"><span class="chip-label">${esc(g.bd.name)}</span>${g.list.map((e, k) => `<button type="button" class="chip${e.i === store.mi ? ' cur' : ''}${store.done[e.x.id] ? ' done' : ''}" data-go="${e.i}" title="${esc(e.x.title)}" aria-label="${esc(g.bd.name)} mission ${k + 1}: ${esc(e.x.title)}">${k + 1}</button>`).join('')}</div>`).join('')}</div>` +
+        `<div class="mis-top"><div class="chip-groups">${[mine].map((g) => `<div class="chips"><span class="chip-label">${esc(g.bd.name)}</span>${g.list.map((e, k) => `<button type="button" class="chip${e.i === store.mi ? ' cur' : ''}${store.done[e.x.id] ? ' done' : ''}" data-go="${e.i}" title="${esc(e.x.title)}" aria-label="${esc(g.bd.name)} mission ${k + 1}: ${esc(e.x.title)}">${k + 1}</button>`).join('')}</div>`).join('')}</div>` +
         `<div id="doneBox"></div><div class="spacer"></div><button type="button" class="link" data-do="answer">Show me the answer</button><button type="button" class="link" data-do="restart">Start over</button></div>` +
         `<div class="mis-body"><div><p class="eyebrow">${esc(mine.bd.name)} mission ${at} of ${n}</p><h2>${esc(m.title)}</h2><p class="story">${esc(m.story)}</p></div>` +
         `<ol class="steps">${m.steps.map((s) => `<li class="step"><span class="tick" aria-hidden="true"></span><div><p>${esc(s.text)}</p><p class="need" hidden></p><details><summary>Hint</summary><p>${esc(s.hint)}</p></details></div></li>`).join('')}</ol></div>`;
     } else {
       panel.innerHTML =
-        `<div class="free-top"><div><p class="eyebrow">Free build</p><h2>Parts drawer</h2></div><div class="spacer"></div><span class="pick-label">Board</span>` +
-        `<div class="seg light" role="group" aria-label="Board">${Object.values(SB.BOARDS).map((bd) => `<button type="button" data-board="${bd.id}" class="${bd.id === store.freeBoard ? 'on' : ''}">${esc(bd.name)}</button>`).join('')}</div></div>` +
+        `<p class="eyebrow">Free build · ${esc(SB.board.name)} board</p><h2>Parts drawer</h2>` +
         `<div class="drawer">${drawer().map(([t, label, c]) => `<button type="button" data-add="${t}"${c ? ` data-color="${c}"` : ''}>${c ? `<span class="sw" style="background:${SB.LED_COLORS[c]}"></span>` : ''}${label}</button>`).join('')}</div>` +
         `<p class="story">Add parts, drag them where you like, wire them up and program anything. Your bench is saved in this browser.</p>` +
         `<div class="row"><button type="button" class="btn soft" data-do="clearBench">Clear the bench</button><button type="button" class="btn soft" data-do="clearProg">Clear the program</button></div>`;
@@ -853,7 +864,6 @@
     if (!t) return;
     if (t.dataset.go != null) return goMission(Number(t.dataset.go));
     if (t.dataset.add) return addPart(t.dataset.add, t.dataset.color);
-    if (t.dataset.board) { stop(); store.freeBoard = t.dataset.board; return renderAll(); }
     const m = mission(), w = ws();
     switch (t.dataset.do) {
       case 'next': return goMission(store.mi + 1);
@@ -872,13 +882,26 @@
       case 'clearProg': stop(); w.program = []; delete w.pyText; return renderAll();
     }
   });
-  function goMission(i) { stop(); store.mi = clamp(i, 0, SB.MISSIONS.length - 1); renderAll(); }
+  function goMission(i) { stop(); store.mi = clamp(i, 0, SB.MISSIONS.length - 1); store.board = boardOf(store.mi); renderAll(); }
+  /* the board dropdown in the top bar: it swaps the bench, the blocks, and the set of missions */
+  const boardSel = $('#boardSel');
+  boardSel.innerHTML = Object.values(SB.BOARDS).map((bd) => `<option value="${bd.id}">${esc(bd.name)}</option>`).join('');
+  function setBoard(id) {
+    if (!SB.BOARDS[id] || id === curBoard()) return;
+    stop();
+    store.board = id;
+    store.mi = missionFor(id);
+    renderAll();
+  }
+  boardSel.addEventListener('change', () => setBoard(boardSel.value));
   function setMode(mode) { stop(); store.mode = mode; renderAll(); }
   $('#modeMission').addEventListener('click', () => setMode('mission'));
   $('#modeFree').addEventListener('click', () => setMode('free'));
 
   function renderAll() {
     SB.useBoard(curBoard());
+    boardSel.value = SB.board.id;
+    if (store.mode === 'mission') store.lastMi[SB.board.id] = store.mi;
     renderPalette(); renderPartsBar();
     pending = null; gesture = null; infoPart = null; tourKey = null; showTour();
     $('#modeMission').classList.toggle('on', store.mode === 'mission');

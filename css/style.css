@@ -41,6 +41,13 @@ p { margin: 0; }
 .seg { display: flex; background: #26333f; border-radius: 10px; padding: 3px; }
 .seg button { border: 0; background: none; color: #c5d0db; padding: 6px 14px; border-radius: 8px; font-weight: 700; }
 .seg button.on { background: #fff; color: var(--ink); }
+.board-pick { display: inline-flex; align-items: center; gap: 8px; background: #26333f; border-radius: 10px; padding: 3px 4px 3px 12px; }
+.board-pick span { font: 700 11px var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: #9fb0c0; }
+.board-pick select {
+  appearance: none; -webkit-appearance: none; border: 0; border-radius: 8px; padding: 6px 30px 6px 12px; background-color: #fff; color: var(--ink); font-weight: 700; cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, var(--ink) 50%), linear-gradient(135deg, var(--ink) 50%, transparent 50%);
+  background-position: calc(100% - 15px) 55%, calc(100% - 10px) 55%; background-size: 5px 5px; background-repeat: no-repeat;
+}
 .ghost-btn { border: 1.5px solid #46586a; background: none; color: #dbe4ec; padding: 6px 12px; border-radius: 9px; font-weight: 700; }
 .ghost-btn[aria-pressed="true"] { border-color: #fff; color: #fff; }
 .run {
