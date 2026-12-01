@@ -37,6 +37,11 @@
     { text: 'Give the screen power: VCC leg to 3V3, GND leg to GND.', hint: 'The 3V3 pins are at the right-hand end of the top edge. Any GND pin will do.', check: (c) => is3V3(wire(c, 'oled', 'vcc')) && gnd(c, 'oled', 'gnd') },
     { text: 'Wire SCL to GPIO9 and SDA to GPIO8.', hint: 'These two wires carry the picture. SCL keeps time and SDA carries the data. Both pins are on the top edge.', check: (c) => wire(c, 'oled', 'scl') === 'GPIO9' && wire(c, 'oled', 'sda') === 'GPIO8' },
   ];
+  /* is this leg of screen 2 joined to the same leg of screen 1 by a wire between the two parts? */
+  const chained = (c, term) => c.bench.wires.some((w) => w.to && [[w, w.to], [w.to, w]].some(([x, y]) => x.part === 'oled2' && x.term === term && y.part === 'oled' && y.term === term));
+  /* does the program write on screen k and update that screen afterwards? */
+  const onScr = (b, k) => SB.screenNo(b.f.scr) === k;
+  const drawnOn = (c, k) => { const A = all(c), i = A.findIndex((b) => (b.type === 'oled_text' || b.type === 'oled_value') && onScr(b, k)); return i >= 0 && A.slice(i + 1).some((b) => b.type === 'oled_show' && onScr(b, k)); };
   /* true when the program draws with the given block and updates the screen afterwards */
   const shownAfter = (c, type) => { const A = all(c), i = A.findIndex((b) => b.type === type); return i >= 0 && A.slice(i + 1).some((b) => b.type === 'oled_show'); };
 
@@ -292,6 +297,25 @@
       },
       solution: () => [B('forever', {}, [B('oled_clear'), B('if', { cond: { k: 'cmp', a: { k: 'light', pin: 'GPIO2' }, op: '<', b: { k: 'num', v: 40 } } }, [B('oled_text', { text: 'NIGHT', x: 40, y: 24 }), B('rgb', { color: 'blue' })], [B('oled_text', { text: 'DAY', x: 48, y: 24 }), B('rgb', { color: 'yellow' })]), B('oled_show'), B('wait', { secs: 0.2 })])],
     },
+    {
+      id: 'e_twin', board: 'esp32', title: 'Two screens, one chain',
+      story: 'Advanced. SCL and SDA are a shared road called a bus. Many parts can sit along it, one after another, because each has its own address. Screen 1 answers to 0x3C and screen 2 to 0x3D. Chain the second screen from the first, then send each one its own words.',
+      parts: [{ id: 'oled', type: 'oled', slot: [0, 0] }, { id: 'oled2', type: 'oled', slot: [0, 2], n: 2 }],
+      wiring: [...SCREEN_WIRES, ['oled2', 'gnd', ['oled', 'gnd']], ['oled2', 'vcc', ['oled', 'vcc']], ['oled2', 'scl', ['oled', 'scl']], ['oled2', 'sda', ['oled', 'sda']]],
+      steps: [
+        ...screenWires().map((st, i) => Object.assign(st, { text: i ? 'Screen 1: wire SCL to GPIO9 and SDA to GPIO8.' : 'Screen 1: give it power. VCC leg to 3V3, GND leg to GND.' })),
+        { text: 'Chain the power: wire screen 2’s VCC leg to screen 1’s VCC leg, and its GND leg to screen 1’s GND leg.', hint: 'Click a leg on screen 2, then the leg with the same name on screen 1. The electricity passes along from one screen to the next, so screen 2 needs no wires of its own to the board.', check: (c) => chained(c, 'vcc') && chained(c, 'gnd') && is3V3(wire(c, 'oled2', 'vcc')) && gnd(c, 'oled2', 'gnd') },
+        { text: 'Chain the bus: wire screen 2’s SCL leg to screen 1’s SCL leg, and SDA leg to SDA leg.', hint: 'Both screens now listen on the same two wires. The board says an address first, and only the screen with that address answers.', check: (c) => chained(c, 'scl') && chained(c, 'sda') && wire(c, 'oled2', 'scl') === 'GPIO9' && wire(c, 'oled2', 'sda') === 'GPIO8' },
+        { text: 'Program it: write some words on screen 1 and update screen 1. Then write different words on screen 2 and update screen 2.', hint: 'Each Screen block now ends with “on screen 1”. Change it to “on screen 2” for the second screen. Each screen needs its own “update the screen”.', check: (c) => [1, 2].every((k) => drawnOn(c, k)) },
+        { text: 'Press Run. Each screen should show its own words.', hint: 'If a screen stays dark, check its four wires and that its “update the screen” block is set to the right screen.', check: (c) => c.got.twin },
+      ],
+      observe(o) {
+        if (!o.screenOn('oled') || !o.screenOn('oled2')) return;
+        const a = o.hw.oleds[1].shownWords.join(' ').trim(), b = o.hw.oleds[2].shownWords.join(' ').trim();
+        if (a && b && a !== b) o.got.twin = true;
+      },
+      solution: () => [B('oled_clear'), B('oled_text', { text: 'I am screen 1', x: 0, y: 24 }), B('oled_show'), B('oled_clear', { scr: '2' }), B('oled_text', { text: 'I am screen 2', x: 0, y: 24, scr: '2' }), B('oled_show', { scr: '2' })],
+    },
   ];
 
   /* ---- "Still needed" messages: what an unticked coding step is missing, in plain words ---- */
@@ -390,6 +414,18 @@
     },
     e_blink: { 2: (c) => blinkNeed(c, 'GPIO4') },
     e_hello: { 2: (c) => screenNeed(c, 'oled_text', 'write words') },
+    e_twin: {
+      4: (c) => {
+        const A = all(c), writes = (k) => A.some((b) => (b.type === 'oled_text' || b.type === 'oled_value') && onScr(b, k)), shows = (k) => A.some((b) => b.type === 'oled_show' && onScr(b, k));
+        if (!A.some((b) => b.type === 'oled_text' || b.type === 'oled_value')) return 'Add a “write words” block.';
+        for (const k of [1, 2]) {
+          if (!writes(k)) return k === 2 ? 'Every block draws on screen 1 so far. Add another “write words” block and change its end to “on screen 2”.' : 'Add a “write words” block set to “on screen 1”.';
+          if (!shows(k)) return `Add an “update the screen” block set to “on screen ${k}”. Each screen is updated on its own.`;
+          if (!drawnOn(c, k)) return `Move the “update the screen” block for screen ${k} so it comes after the words for screen ${k}.`;
+        }
+        return null;
+      },
+    },
     e_count: {
       2: (c) => loopNeed(c) || screenNeed(c, 'oled_value', 'write a value')
         || (!has(looped(c), 'oled_clear') ? 'Add “clear the screen” at the start of the loop, or the numbers will pile up on top of each other.' : null)
@@ -422,6 +458,6 @@
   }));
 
   SB.missionBench = function (m) {
-    return { parts: m.parts.map((p) => SB.makePart(p.type, p.id, SB.slot(p.slot[0], p.slot[1]), p.color ? { color: p.color } : {})), wires: [] };
+    return { parts: m.parts.map((p) => SB.makePart(p.type, p.id, SB.slot(p.slot[0], p.slot[1]), Object.assign({}, p.color ? { color: p.color } : {}, p.n ? { n: p.n } : {}))), wires: [] };
   };
 })();

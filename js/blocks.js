@@ -36,14 +36,14 @@
     /* the ESP32-S3's built-in RGB light */
     rgb: { cat: 'out', boards: ['esp32'], label: 'set built-in light', parts: ['set built-in light to', { f: 'color', t: 'rgb', d: 'green' }] },
     /* OLED screen. Drawing happens on a hidden page; "update the screen" puts that page on the glass. */
-    oled_clear: { cat: 'screen', boards: ['esp32'], label: 'clear the screen', parts: ['clear the screen'] },
-    oled_text: { cat: 'screen', boards: ['esp32'], label: 'write words', parts: ['write', { f: 'text', t: 'text', d: 'Hello' }, 'at x', { f: 'x', t: 'num', d: 0 }, 'y', { f: 'y', t: 'num', d: 0 }] },
-    oled_value: { cat: 'screen', boards: ['esp32'], label: 'write a value', parts: ['write value', { f: 'value', t: 'value', d: { k: 'var', name: 'count' } }, 'at x', { f: 'x', t: 'num', d: 0 }, 'y', { f: 'y', t: 'num', d: 16 }] },
-    oled_bar: { cat: 'screen', boards: ['esp32'], label: 'draw a bar', parts: ['draw bar at y', { f: 'y', t: 'num', d: 32 }, 'length', { f: 'value', t: 'value', d: { k: 'knob', pin: '@adc' } }, '%'] },
-    oled_box: { cat: 'screen', boards: ['esp32'], label: 'draw a box', parts: ['draw', { f: 'fill', t: 'fill', d: 'outline' }, 'box at x', { f: 'x', t: 'num', d: 10 }, 'y', { f: 'y', t: 'num', d: 10 }, 'width', { f: 'w', t: 'num', d: 40 }, 'height', { f: 'h', t: 'num', d: 20 }] },
-    oled_line: { cat: 'screen', boards: ['esp32'], label: 'draw a line', parts: ['draw line from x', { f: 'x1', t: 'num', d: 0 }, 'y', { f: 'y1', t: 'num', d: 0 }, 'to x', { f: 'x2', t: 'num', d: 127 }, 'y', { f: 'y2', t: 'num', d: 63 }] },
-    oled_dot: { cat: 'screen', boards: ['esp32'], label: 'draw a dot', parts: ['draw dot at x', { f: 'x', t: 'value', d: { k: 'num', v: 64 } }, 'y', { f: 'y', t: 'value', d: { k: 'num', v: 32 } }] },
-    oled_show: { cat: 'screen', boards: ['esp32'], label: 'update the screen', parts: ['update the screen'] },
+    oled_clear: { cat: 'screen', boards: ['esp32'], label: 'clear the screen', parts: ['clear the screen', { f: 'scr', t: 'scr', d: '1' }] },
+    oled_text: { cat: 'screen', boards: ['esp32'], label: 'write words', parts: ['write', { f: 'text', t: 'text', d: 'Hello' }, 'at x', { f: 'x', t: 'num', d: 0 }, 'y', { f: 'y', t: 'num', d: 0 }, { f: 'scr', t: 'scr', d: '1' }] },
+    oled_value: { cat: 'screen', boards: ['esp32'], label: 'write a value', parts: ['write value', { f: 'value', t: 'value', d: { k: 'var', name: 'count' } }, 'at x', { f: 'x', t: 'num', d: 0 }, 'y', { f: 'y', t: 'num', d: 16 }, { f: 'scr', t: 'scr', d: '1' }] },
+    oled_bar: { cat: 'screen', boards: ['esp32'], label: 'draw a bar', parts: ['draw bar at y', { f: 'y', t: 'num', d: 32 }, 'length', { f: 'value', t: 'value', d: { k: 'knob', pin: '@adc' } }, '%', { f: 'scr', t: 'scr', d: '1' }] },
+    oled_box: { cat: 'screen', boards: ['esp32'], label: 'draw a box', parts: ['draw', { f: 'fill', t: 'fill', d: 'outline' }, 'box at x', { f: 'x', t: 'num', d: 10 }, 'y', { f: 'y', t: 'num', d: 10 }, 'width', { f: 'w', t: 'num', d: 40 }, 'height', { f: 'h', t: 'num', d: 20 }, { f: 'scr', t: 'scr', d: '1' }] },
+    oled_line: { cat: 'screen', boards: ['esp32'], label: 'draw a line', parts: ['draw line from x', { f: 'x1', t: 'num', d: 0 }, 'y', { f: 'y1', t: 'num', d: 0 }, 'to x', { f: 'x2', t: 'num', d: 127 }, 'y', { f: 'y2', t: 'num', d: 63 }, { f: 'scr', t: 'scr', d: '1' }] },
+    oled_dot: { cat: 'screen', boards: ['esp32'], label: 'draw a dot', parts: ['draw dot at x', { f: 'x', t: 'value', d: { k: 'num', v: 64 } }, 'y', { f: 'y', t: 'value', d: { k: 'num', v: 32 } }, { f: 'scr', t: 'scr', d: '1' }] },
+    oled_show: { cat: 'screen', boards: ['esp32'], label: 'update the screen', parts: ['update the screen', { f: 'scr', t: 'scr', d: '1' }] },
   };
   SB.blockOnBoard = (type) => { const d = SB.BLOCKS[type]; return !!d && (!d.boards || d.boards.includes(SB.board.id)); };
 
@@ -106,7 +106,7 @@
 
   /* Which pins does the program use, and how? */
   SB.scan = function (program) {
-    const u = { out: new Set(), pwm: new Set(), tone: new Set(), servo: new Set(), button: new Set(), motion: new Set(), adc: new Set(), adcNames: new Set(), dist: [], vars: new Set(), wait: false, rgb: false, oled: false, oledDraws: false, oledShows: false, bar: false };
+    const u = { out: new Set(), pwm: new Set(), tone: new Set(), servo: new Set(), button: new Set(), motion: new Set(), adc: new Set(), adcNames: new Set(), dist: [], vars: new Set(), wait: false, rgb: false, oled: false, screens: new Set(), oledDraws: false, oledShows: false, bar: false };
     SB.flat(program).forEach((b) => {
       const f = b.f;
       if (b.type === 'pin_on') u.out.add(f.pin);
@@ -115,7 +115,7 @@
       if (b.type === 'servo') u.servo.add(f.pin);
       if (b.type === 'wait') u.wait = true;
       if (b.type === 'rgb') u.rgb = true;
-      if (b.type.startsWith('oled_')) { u.oled = true; if (b.type === 'oled_show') u.oledShows = true; else if (b.type !== 'oled_clear') u.oledDraws = true; }
+      if (b.type.startsWith('oled_')) { u.oled = true; u.screens.add(SB.screenNo(f.scr)); if (b.type === 'oled_show') u.oledShows = true; else if (b.type !== 'oled_clear') u.oledDraws = true; }
       if (b.type === 'oled_bar') u.bar = true;
       if (b.type === 'set_var' || b.type === 'change_var') u.vars.add(f.name);
       valuesOf(b).forEach((v) => {
@@ -150,6 +150,7 @@
   }
 
   /* Returns [{t: 'line of code', id: blockId|null}] */
+  const scr = (f) => (SB.screenNo(f.scr) === 2 ? 'oled2' : 'oled'); // the name a screen has in the code
   SB.generate = function (program, forEditing) {
     const L = [], add = (t, id) => L.push({ t, id: id || null });
     const esp = SB.board.id === 'esp32';
@@ -180,7 +181,8 @@
     if (u.rgb) add(`light = NeoPixel(Pin(${SB.board.rgb}), 1)  # the built-in RGB light`);
     if (u.oled) {
       add(`i2c = I2C(0, scl=Pin(${pc(SB.board.i2c.scl)}), sda=Pin(${pc(SB.board.i2c.sda)}))`);
-      add('oled = SSD1306_I2C(128, 64, i2c)');
+      if (u.screens.has(1)) add('oled = SSD1306_I2C(128, 64, i2c)');
+      if (u.screens.has(2)) add('oled2 = SSD1306_I2C(128, 64, i2c, addr=0x3D)  # the second screen has its own address');
     }
     sorted(u.out).forEach((p) => add(`pin_${pv(p)} = Pin(${pc(p)}, Pin.OUT)`));
     sorted(u.pwm).forEach((p) => add(`led_${pv(p)} = PWM(Pin(${pc(p)}), freq=1000)`));
@@ -232,14 +234,14 @@
           case 'set_var': a(`${f.name} = ${expr(f.value)}`); break;
           case 'change_var': a(`${f.name} = ${f.name} + ${num(f.by)}`); break;
           case 'rgb': a(`light[0] = (${(SB.RGB[f.color] || SB.RGB.off).join(', ')})  # ${f.color}`); a('light.write()'); break;
-          case 'oled_clear': a('oled.fill(0)'); break;
-          case 'oled_text': a(`oled.text(${JSON.stringify(String(f.text))}, ${num(f.x)}, ${num(f.y)})`); break;
-          case 'oled_value': a(`oled.text(str(${expr(f.value)}), ${num(f.x)}, ${num(f.y)})`); break;
-          case 'oled_bar': a(`draw_bar(oled, ${num(f.y)}, ${expr(f.value)})`); break;
-          case 'oled_box': a(`oled.${f.fill === 'filled' ? 'fill_rect' : 'rect'}(${num(f.x)}, ${num(f.y)}, ${num(f.w)}, ${num(f.h)}, 1)`); break;
-          case 'oled_line': a(`oled.line(${num(f.x1)}, ${num(f.y1)}, ${num(f.x2)}, ${num(f.y2)}, 1)`); break;
-          case 'oled_dot': a(`oled.pixel(${expr(f.x)}, ${expr(f.y)}, 1)`); break;
-          case 'oled_show': a('oled.show()'); break;
+          case 'oled_clear': a(`${scr(f)}.fill(0)`); break;
+          case 'oled_text': a(`${scr(f)}.text(${JSON.stringify(String(f.text))}, ${num(f.x)}, ${num(f.y)})`); break;
+          case 'oled_value': a(`${scr(f)}.text(str(${expr(f.value)}), ${num(f.x)}, ${num(f.y)})`); break;
+          case 'oled_bar': a(`draw_bar(${scr(f)}, ${num(f.y)}, ${expr(f.value)})`); break;
+          case 'oled_box': a(`${scr(f)}.${f.fill === 'filled' ? 'fill_rect' : 'rect'}(${num(f.x)}, ${num(f.y)}, ${num(f.w)}, ${num(f.h)}, 1)`); break;
+          case 'oled_line': a(`${scr(f)}.line(${num(f.x1)}, ${num(f.y1)}, ${num(f.x2)}, ${num(f.y2)}, 1)`); break;
+          case 'oled_dot': a(`${scr(f)}.pixel(${expr(f.x)}, ${expr(f.y)}, 1)`); break;
+          case 'oled_show': a(`${scr(f)}.show()`); break;
         }
       });
     };

@@ -46,9 +46,9 @@
   SB.Oled = Oled;
 
   /* The glass as a picture, for the bench. Made again only when the screen has changed. */
-  let cache = { oled: null, rev: -1, url: '' };
   SB.oledImage = function (oled) {
-    if (cache.oled === oled && cache.rev === oled.rev) return cache.url;
+    const cache = oled.img || {};
+    if (cache.rev === oled.rev) return cache.url;
     const c = document.createElement('canvas');
     c.width = W; c.height = H;
     const g = c.getContext('2d'), img = g.createImageData(W, H);
@@ -57,20 +57,20 @@
       img.data[i * 4] = on ? 170 : 4; img.data[i * 4 + 1] = on ? 235 : 8; img.data[i * 4 + 2] = on ? 255 : 12; img.data[i * 4 + 3] = 255;
     }
     g.putImageData(img, 0, 0);
-    cache = { oled, rev: oled.rev, url: c.toDataURL() };
-    return cache.url;
+    oled.img = { rev: oled.rev, url: c.toDataURL() };
+    return oled.img.url;
   };
 
   /* ---- the part ---- */
   const SCALE = 1.25, SX = 8, SY = 20; // the 128 x 64 screen is drawn 160 x 80, starting here
   SB.PARTS.oled = {
-    name: () => 'OLED screen', w: 176, h: 132, boards: ['esp32'],
+    name: (p) => (p && p.n === 2 ? 'OLED screen 2' : 'OLED screen'), w: 176, h: 132, boards: ['esp32'],
     terms: [{ id: 'gnd', label: 'GND', x: 52 }, { id: 'vcc', label: 'VCC', x: 76 }, { id: 'scl', label: 'SCL', x: 100 }, { id: 'sda', label: 'SDA', x: 124 }],
     info: {
       does: 'A tiny screen, 128 dots wide and 64 dots tall. Each dot is its own little light, so it needs no backlight.',
       pins: { gnd: 'Wire it to GND.', vcc: 'Power in. Wire it to 3V3.', scl: 'Clock. It keeps the board and screen in step. Wire it to GPIO9.', sda: 'Data. The picture travels along this wire. Wire it to GPIO8.' },
       kind: 'digital', dir: 'in',
-      signal: 'The screen does not send any signal. The board sends it digital messages over two wires, a system called I2C. Your drawing only appears when the code updates the screen.',
+      signal: 'The screen does not send any signal. The board sends it digital messages over two wires, a system called I2C. Your drawing only appears when the code updates the screen. Every screen has an address, printed on its corner. Screen 1 is 0x3C and screen 2 is 0x3D, so two screens can share the same two wires.',
     },
     art() {
       const k = SB.kit, def = SB.PARTS.oled;
@@ -84,11 +84,15 @@
     /* the picture itself is never flipped or mirrored, so words stay readable */
     ui(p, v, fl) {
       const def = SB.PARTS.oled, y = fl ? def.h - SY - 64 * SCALE : SY;
-      if (!v.on || !v.url) return '';
-      return `<image x="${SX}" y="${y}" width="${128 * SCALE}" height="${64 * SCALE}" href="${v.url}" preserveAspectRatio="none" style="image-rendering: pixelated" pointer-events="none"/>`;
+      // the address this screen answers to, printed on the board
+      const addr = `<text x="138" y="${fl ? 24 : 116}" font-size="9" font-family="ui-monospace, Menlo, monospace" fill="#dbe7ff" opacity=".85" pointer-events="none">${p.n === 2 ? '0x3D' : '0x3C'}</text>`;
+      if (!v.on || !v.url) return addr;
+      return addr + `<image x="${SX}" y="${y}" width="${128 * SCALE}" height="${64 * SCALE}" href="${v.url}" preserveAspectRatio="none" style="image-rendering: pixelated" pointer-events="none"/>`;
     },
   };
 
   /* colours for the built-in RGB light: what the block calls them, and the gentle values written in code */
+  /* which screen a part or a block means: 1 (address 0x3C) or 2 (address 0x3D) */
+  SB.screenNo = (x) => (x === 2 || x === '2' ? 2 : 1);
   SB.RGB = { red: [50, 0, 0], green: [0, 50, 0], blue: [0, 0, 50], yellow: [50, 35, 0], purple: [35, 0, 50], white: [40, 40, 40], off: [0, 0, 0] };
 })();

@@ -200,10 +200,10 @@
           if (rhs.replace(/\s+/g, '') !== want.replace(/\s+/g, '')) fail(n, `The screen’s two wires are set up like this: ${want}`);
           decl[name] = { kind: 'i2c' };
         } else if (m[2] === 'SSD1306_I2C') {
-          const q = /^SSD1306_I2C\(\s*128\s*,\s*64\s*,\s*(\w+)\s*\)$/.exec(rhs);
-          if (!q) fail(n, 'The screen is set up like this: SSD1306_I2C(128, 64, i2c)');
+          const q = /^SSD1306_I2C\(\s*128\s*,\s*64\s*,\s*(\w+)\s*(?:,\s*(?:addr\s*=\s*)?(0x3c|0x3d|60|61)\s*)?\)$/i.exec(rhs);
+          if (!q) fail(n, 'A screen is set up like this: SSD1306_I2C(128, 64, i2c). A second screen adds its address: SSD1306_I2C(128, 64, i2c, addr=0x3D)');
           need(q[1], n, ['i2c'], 'I2C(0, scl=Pin(9), sda=Pin(8))');
-          decl[name] = { kind: 'oled' };
+          decl[name] = { kind: 'oled', scr: /^(0x3d|61)$/i.test(q[2] || '') ? '2' : '1' };
         } else {
           const q = /^ADC\(\s*(Pin\([^)]*\))\s*\)$/.exec(rhs);
           if (!q) fail(n, `An analog input looks like this: ADC(Pin(${SB.board.pinCode(SB.board.defaults.adc)}))`);
@@ -227,39 +227,39 @@
       if ((m = /^(\w+)\.atten\(.*\)$/.exec(s))) { need(m[1], n, ['adc'], 'ADC(Pin(1))'); return null; } // sets the measuring range; no block
       // the screen
       if ((m = /^(\w+)\.(fill|text|rect|fill_rect|line|pixel|show)\((.*)\)$/.exec(s)) && decl[m[1]] && decl[m[1]].kind === 'oled') {
-        const what = m[2], a = m[3].trim();
+        const what = m[2], a = m[3].trim(), scr = decl[m[1]].scr;
         const nums = (count, eg) => {
           const parts = a.split(',').map((t) => t.trim());
           if (parts.length !== count || !parts.every((t) => NUM.test(t))) fail(n, `Write it like this, with plain numbers: ${m[1]}.${what}(${eg})`);
           return parts.map(Number);
         };
-        if (what === 'show') { if (a) fail(n, `Nothing goes in the brackets: ${m[1]}.show()`); return mk(n, 'oled_show', {}); }
-        if (what === 'fill') { if (a !== '0') fail(n, `To clear the screen, write ${m[1]}.fill(0)`); return mk(n, 'oled_clear', {}); }
+        if (what === 'show') { if (a) fail(n, `Nothing goes in the brackets: ${m[1]}.show()`); return mk(n, 'oled_show', { scr }); }
+        if (what === 'fill') { if (a !== '0') fail(n, `To clear the screen, write ${m[1]}.fill(0)`); return mk(n, 'oled_clear', { scr }); }
         if (what === 'rect' || what === 'fill_rect') {
           const [x, y, w, h, c] = nums(5, 'x, y, width, height, 1');
           if (c !== 1) fail(n, 'The last number is the colour. Use 1 to switch the dots on.');
-          return mk(n, 'oled_box', { fill: what === 'rect' ? 'outline' : 'filled', x, y, w, h });
+          return mk(n, 'oled_box', { fill: what === 'rect' ? 'outline' : 'filled', x, y, w, h, scr });
         }
         if (what === 'line') {
           const [x1, y1, x2, y2, c] = nums(5, 'x1, y1, x2, y2, 1');
           if (c !== 1) fail(n, 'The last number is the colour. Use 1 to switch the dots on.');
-          return mk(n, 'oled_line', { x1, y1, x2, y2 });
+          return mk(n, 'oled_line', { x1, y1, x2, y2, scr });
         }
         if (what === 'pixel') {
           const q = /^(.+),\s*(.+),\s*1$/.exec(a);
           if (!q) fail(n, `Write it like this: ${m[1]}.pixel(x, y, 1)`);
-          return mk(n, 'oled_dot', { x: value(q[1], n), y: value(q[2], n) });
+          return mk(n, 'oled_dot', { x: value(q[1], n), y: value(q[2], n), scr });
         }
         // text: "words" or str(value), then x and y
         let q;
-        if ((q = /^("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')\s*,\s*(-?\d+)\s*,\s*(-?\d+)$/.exec(a))) return mk(n, 'oled_text', { text: q[1].slice(1, -1).replace(/\\(.)/g, '$1'), x: Number(q[2]), y: Number(q[3]) });
-        if ((q = /^str\((.+)\)\s*,\s*(-?\d+)\s*,\s*(-?\d+)$/.exec(a))) return mk(n, 'oled_value', { value: value(q[1], n), x: Number(q[2]), y: Number(q[3]) });
+        if ((q = /^("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')\s*,\s*(-?\d+)\s*,\s*(-?\d+)$/.exec(a))) return mk(n, 'oled_text', { text: q[1].slice(1, -1).replace(/\\(.)/g, '$1'), x: Number(q[2]), y: Number(q[3]), scr });
+        if ((q = /^str\((.+)\)\s*,\s*(-?\d+)\s*,\s*(-?\d+)$/.exec(a))) return mk(n, 'oled_value', { value: value(q[1], n), x: Number(q[2]), y: Number(q[3]), scr });
         fail(n, `Write words like ${m[1]}.text("Hello", 0, 0), or a number like ${m[1]}.text(str(count), 0, 0)`);
       }
       if ((m = /^draw_bar\(\s*(\w+)\s*,\s*(-?\d+)\s*,\s*(.+)\)$/.exec(s))) {
         used.draw_bar = true;
-        need(m[1], n, ['oled'], 'SSD1306_I2C(128, 64, i2c)');
-        return mk(n, 'oled_bar', { y: Number(m[2]), value: value(m[3], n) });
+        const d = need(m[1], n, ['oled'], 'SSD1306_I2C(128, 64, i2c)');
+        return mk(n, 'oled_bar', { y: Number(m[2]), value: value(m[3], n), scr: d.scr });
       }
       if ((m = /^(\w+)\.(value|on|off)\((.*)\)$/.exec(s))) {
         const d = need(m[1], n, ['out'], ex('out', 'Pin.OUT')), a = m[3].trim();

@@ -9,13 +9,13 @@ A browser app where kids wire up a microcontroller board, program it with drag-a
 - **Expand** – the bench and the block editor each have an Expand button that fills the window; Shrink or Esc goes back. In Free build, the expanded bench shows a parts bar down the left side; drag a part from it onto the mat.
 - **Tidy up** – one button moves each part next to the pins it uses, turns it around if that untangles its legs, and switches GND wires to the nearest GND pin, so wires cross as little as possible. Wires that must reach the far edge of the board run around its side.
 - **Two boards** – an UNO-style board (R4 WiFi layout) and an ESP32-S3 dev board (DevKitC-1 v1.1 layout) with its real GPIO numbers, two USB-C ports and a built-in RGB light. A Board dropdown in the top bar chooses which one is on the bench. Each board has its own missions and its own Free build bench. Pins the ESP32 keeps for itself are greyed out, and wiring to one is explained.
-- **OLED screen (ESP32)** – a 0.96 inch, 128 x 64, I2C screen (the SSD1306 kind). Blocks write words and values, draw bars, boxes, lines and dots, clear the screen and update it. As on the real thing, nothing appears until the screen is updated.
+- **OLED screen (ESP32)** – a 0.96 inch, 128 x 64, I2C screen (the SSD1306 kind). Blocks write words and values, draw bars, boxes, lines and dots, clear the screen and update it. As on the real thing, nothing appears until the screen is updated. The bench holds up to two screens: the second has its own address (0x3D) and can be chained leg to leg from the first, and each Screen block then asks which screen to draw on.
 - **8 parts** – LED (four colours), button, buzzer, knob, light sensor, servo, distance sensor, motion sensor. Sensors have sliders or press-and-hold controls so kids can test their code.
 - **Blocks** – loops, if/else, wait, lights, brightness, sound, servo, print and variables. Drag them from the list, or click one to add it at the end. Drag a block out of the program to delete it.
 - **Blocks or Python** – tabs on the program area. In Python mode kids type MicroPython in an editor and the blocks rebuild themselves to match. It understands the same vocabulary the blocks have; a line with no matching block, or a mistake such as a missing colon, gets a plain-words message naming the line. “Tidy code” rewrites the code neatly from the blocks.
 - **Live MicroPython** – the code for the blocks updates as they change. While the program runs, the current block and its line of code light up together.
 - **Bench check** – pressing Run first checks the wiring and explains, in plain words, what is wrong (for example an LED that is in backwards).
-- **14 guided missions** – eight on the UNO-style board (Blink, First wire, Traffic light, Doorbell, Dimmer knob, Night light, Parking sensor, Robot gate) and six on the ESP32-S3 (Meet the ESP32, Pins by number, Hello screen, Counter, Knob meter, Day or night). Each step ticks itself off when the wiring, the code, or the behaviour is right. An unticked coding step says what is still missing.
+- **15 guided missions** – eight on the UNO-style board (Blink, First wire, Traffic light, Doorbell, Dimmer knob, Night light, Parking sensor, Robot gate) and seven on the ESP32-S3 (Meet the ESP32, Pins by number, Hello screen, Counter, Knob meter, Day or night, and the advanced Two screens, one chain). Each step ticks itself off when the wiring, the code, or the behaviour is right. An unticked coding step says what is still missing.
 - **Free build** – an open bench with a parts drawer.
 - **Take a tour** – the round **?** button in the top bar walks through each area of the page, one spotlight at a time.
 - **Part info** – every part has its own **i** button. It explains what the part does, what each leg is for, and whether it deals in analog or digital signals.
@@ -94,6 +94,7 @@ The simulator is not an emulator. It runs the blocks directly and shows the matc
 
 - A breadboard and resistors
 - More ESP32 projects: Wi-Fi, a web page that controls the board, the screen on the UNO-style board
+- Two OLED screens on real hardware: both modules ship set to address 0x3C. The second one must be switched to 0x3D, usually by moving a small solder jumper on its back, or the two will answer at once.
 - More parts: RGB LED, LCD or OLED screen, DC motor, temperature sensor
 - Python beyond the block vocabulary: sums, `and`/`or`, `elif`, your own functions
 - Saving and sharing projects as a link or file

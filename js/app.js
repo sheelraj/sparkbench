@@ -101,7 +101,7 @@
     let s = SB.DEFS + SB.drawBoard(hw, running, hw.powered) + SB.drawPower(power());
     b.parts.forEach((p) => {
       const d = SB.PARTS[p.type], v = SB.view(b, hw, p), fl = SB.isFlipped(p);
-      if (p.type === 'oled' && v.on) v.url = SB.oledImage(hw.oled);
+      if (p.type === 'oled' && v.on) v.url = SB.oledImage(hw.oleds[SB.screenNo(p.n)]);
       if (p.type === 'servo') v.shown = shown[p.id] || 0;
       s += `<g transform="translate(${p.x} ${p.y})" class="part" data-act="part" data-part="${p.id}">`;
       s += `<rect width="${d.w}" height="${d.h}" fill="transparent"/>`; // grab area
@@ -127,7 +127,7 @@
         const q = b.parts.find((x) => x.id === w.to.part);
         if (!q) return;
         const a = SB.termPos(p, w.term), c = SB.termPos(q, w.to.term), col = netColor(b, w.part, w.term);
-        const bend = Math.max(26, Math.min(70, Math.abs(c.x - a.x) / 3));
+        const bend = Math.max(24, Math.min(46, Math.abs(c.x - a.x) / 4));
         const path = `M${a.x} ${a.y}C${a.x} ${a.y + a.dir * bend} ${c.x} ${c.y + c.dir * bend} ${c.x} ${c.y}`;
         s += `<g class="wire" data-act="wire" data-i="${i}"><title>Click to remove this wire</title><path d="${path}" class="w-out"/><path d="${path}" class="w-in" stroke="${col}"/></g>`;
         return;
@@ -401,6 +401,8 @@
       case 'var': return sel(P, 'variable', [...new Set([...SB.VARS, ...SB.scan(ws().program).vars, v])].map((n) => opt(n, v)).join(''));
       case 'op': return sel(P, 'compare', SB.OPS.map((n) => opt(n, v)).join(''));
       case 'rgb': return sel(P, 'colour', Object.keys(SB.RGB).map((n) => opt(n, v)).join(''));
+      case 'scr': // which screen to draw on: only asked when there are two
+        return SB.screenNo(v) === 2 || ws().bench.parts.filter((p) => p.type === 'oled').length > 1 ? '<span>on</span>' + sel(P, 'which screen', opt('1', String(SB.screenNo(v)), 'screen 1') + opt('2', String(SB.screenNo(v)), 'screen 2')) : '';
       case 'fill': return sel(P, 'outline or filled', opt('outline', v, 'an outline') + opt('filled', v, 'a filled'));
       case 'num': return `<input type="number" step="any" ${P} value="${Number(v) || 0}" aria-label="number">`;
       case 'text': return `<input type="text" ${P} value="${esc(v)}" maxlength="40" aria-label="words to print">`;
@@ -837,8 +839,15 @@
   function addPart(type, color, pos) {
     const d = SB.PARTS[type];
     if (pos) pos = { x: Math.round(clamp(pos.x, 4, SB.VIEW.w - d.w - 4)), y: Math.round(clamp(pos.y, 16, SB.VIEW.h - d.h - 62)) };
-    ws().bench.parts.push(SB.makePart(type, type + '_' + SB.uid(), pos || freeSpot(d), color ? { color } : {}));
+    const extra = color ? { color } : {};
+    if (type === 'oled') { // two screens at most: each needs its own address
+      const used = ws().bench.parts.filter((p) => p.type === 'oled').map((p) => SB.screenNo(p.n));
+      if (used.length >= 2) { hintEl.textContent = 'Two screens is the most this bench can hold: there are only two addresses, 0x3C and 0x3D.'; return; }
+      extra.n = used.includes(1) ? 2 : 1;
+    }
+    ws().bench.parts.push(SB.makePart(type, type + '_' + SB.uid(), pos || freeSpot(d), extra));
     benchChanged();
+    if (type === 'oled') renderProgram(); // screen blocks ask "which screen" once there are two
   }
 
   /* ---------- parts bar: shown down the left of the expanded bench in Free build ---------- */
@@ -917,7 +926,7 @@
       case 'answer':
         stop();
         w.bench = SB.missionBench(m);
-        w.bench.wires = m.wiring.map(([part, term, pin]) => ({ part, term, pin }));
+        w.bench.wires = m.wiring.map(([part, term, pin]) => (Array.isArray(pin) ? { part, term, to: { part: pin[0], term: pin[1] } } : { part, term, pin }));
         w.program = m.solution();
         delete w.pyText;
         w.power = { usb: true, batt: false };
@@ -975,7 +984,7 @@
       else if (cur !== tgt) { shown[p.id] = tgt; dirty(); }
     });
     audioTick();
-    const sig = JSON.stringify(hw.pins) + '|' + (hw.oled ? hw.oled.rev : '') + '|' + (hw.rgb || '');
+    const sig = JSON.stringify(hw.pins) + '|' + (hw.oleds ? hw.oleds[1].rev + ',' + hw.oleds[2].rev : '') + '|' + (hw.rgb || '');
     if (sig !== lastSig) { lastSig = sig; dirty(); }
     if (running) observeMission();
   }

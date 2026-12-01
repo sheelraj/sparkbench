@@ -56,7 +56,7 @@
 
   class Hardware {
     constructor(getBench) { this.getBench = getBench; this.onPrint = null; this.powered = false; this.reset(); }
-    reset() { this.pins = {}; this.printed = 0; this.rgb = null; this.oled = SB.Oled ? new SB.Oled() : null; }
+    reset() { this.pins = {}; this.printed = 0; this.rgb = null; this.oleds = SB.Oled ? { 1: new SB.Oled(), 2: new SB.Oled() } : null; this.oled = this.oleds ? this.oleds[1] : null; } // oled is screen 1
     setRgb(r, g, b) { this.rgb = [r, g, b].map((c) => clamp(Math.round(Number(c) || 0), 0, 255)); }
     pin(p) { return this.pins[p] || (this.pins[p] = { mode: null, v: 0, duty: 0, freq: 0, angle: null }); }
     write(p, on) { Object.assign(this.pin(p), { mode: 'out', v: on ? 1 : 0 }); }
@@ -187,7 +187,9 @@
       if (!bench.wires.some((w) => w.pin === pin)) out.push(`Your code uses pin ${pin}, but nothing is wired to ${pin}.`);
     });
     if (u.oled) {
+      const have = (k) => bench.parts.some((p) => p.type === 'oled' && SB.screenNo(p.n) === k);
       if (!bench.parts.some((p) => p.type === 'oled')) out.push('Your code draws on a screen, but there is no screen on the bench.');
+      else [1, 2].forEach((k) => { if (u.screens.has(k) && !have(k)) out.push(`Your code draws on screen ${k}, but there is no screen ${k} on the bench.`); });
       if (u.oledDraws && !u.oledShows) out.push('Your code draws on the screen but never uses “update the screen”. Nothing appears until you do.');
     }
     return out;
@@ -259,14 +261,14 @@
         case 'set_var': this.vars[f.name] = this.val(f.value); break;
         case 'change_var': this.vars[f.name] = (this.vars[f.name] || 0) + (Number(f.by) || 0); break;
         case 'rgb': hw.setRgb(...(SB.RGB[f.color] || SB.RGB.off)); break;
-        case 'oled_clear': hw.oled.fill(0); break;
-        case 'oled_text': hw.oled.text(f.text, f.x, f.y); break;
-        case 'oled_value': { const v = this.val(f.value); hw.oled.text(Number.isInteger(v) ? v : Math.round(v * 100) / 100, f.x, f.y); break; }
-        case 'oled_bar': hw.oled.rect(0, Number(f.y) || 0, Math.floor(clamp(this.val(f.value), 0, 100) * 128 / 100), 8, true); break;
-        case 'oled_box': hw.oled.rect(Number(f.x) || 0, Number(f.y) || 0, Number(f.w) || 0, Number(f.h) || 0, f.fill === 'filled'); break;
-        case 'oled_line': hw.oled.line(Number(f.x1) || 0, Number(f.y1) || 0, Number(f.x2) || 0, Number(f.y2) || 0); break;
-        case 'oled_dot': hw.oled.px(this.val(f.x), this.val(f.y), 1); break;
-        case 'oled_show': hw.oled.show(); break;
+        case 'oled_clear': hw.oleds[SB.screenNo(f.scr)].fill(0); break;
+        case 'oled_text': hw.oleds[SB.screenNo(f.scr)].text(f.text, f.x, f.y); break;
+        case 'oled_value': { const v = this.val(f.value); hw.oleds[SB.screenNo(f.scr)].text(Number.isInteger(v) ? v : Math.round(v * 100) / 100, f.x, f.y); break; }
+        case 'oled_bar': hw.oleds[SB.screenNo(f.scr)].rect(0, Number(f.y) || 0, Math.floor(clamp(this.val(f.value), 0, 100) * 128 / 100), 8, true); break;
+        case 'oled_box': hw.oleds[SB.screenNo(f.scr)].rect(Number(f.x) || 0, Number(f.y) || 0, Number(f.w) || 0, Number(f.h) || 0, f.fill === 'filled'); break;
+        case 'oled_line': hw.oleds[SB.screenNo(f.scr)].line(Number(f.x1) || 0, Number(f.y1) || 0, Number(f.x2) || 0, Number(f.y2) || 0); break;
+        case 'oled_dot': hw.oleds[SB.screenNo(f.scr)].px(this.val(f.x), this.val(f.y), 1); break;
+        case 'oled_show': hw.oleds[SB.screenNo(f.scr)].show(); break;
       }
     }
   }
