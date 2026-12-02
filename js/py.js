@@ -5,8 +5,8 @@
 (function () {
   const SB = (window.SB = window.SB || {});
 
-  const HELPERS = ['read_percent', 'set_brightness', 'set_servo', 'distance_cm', 'draw_bar'];
-  const KEYWORDS = ['True', 'False', 'None', 'and', 'or', 'not', 'if', 'else', 'elif', 'while', 'for', 'in', 'def', 'return', 'import', 'from', 'pass', 'print', 'time', 'machine', 'Pin', 'PWM', 'ADC', 'I2C', 'NeoPixel', 'SSD1306_I2C', 'str', 'range'];
+  const HELPERS = ['read_percent', 'set_brightness', 'set_servo', 'distance_cm', 'draw_bar', 'spin_motor', 'read_temperature', 'read_humidity'];
+  const KEYWORDS = ['True', 'False', 'None', 'and', 'or', 'not', 'if', 'else', 'elif', 'while', 'for', 'in', 'def', 'return', 'import', 'from', 'pass', 'print', 'time', 'machine', 'Pin', 'PWM', 'ADC', 'I2C', 'NeoPixel', 'SSD1306_I2C', 'str', 'range', 'int', 'dht', 'tm1637'];
   const NUM = /^-?\d+(\.\d+)?$/;
   const IDENT = /^[A-Za-z_]\w*$/;
 
@@ -67,7 +67,7 @@
     const need = (name, n, kinds, what) => {
       const d = decl[name];
       if (!d) fail(n, `“${name}” has not been set up yet. Near the top, add a line like: ${name} = ${what}`);
-      if (!kinds.includes(d.kind)) fail(n, `“${name}” is set up as ${{ out: 'an output', in: 'an input', pullup: 'a button input', pwm: 'a PWM output', adc: 'an analog input', rgb: 'the RGB light', oled: 'the screen', i2c: 'the screen’s wires' }[d.kind]}, so it cannot be used like this.`);
+      if (!kinds.includes(d.kind)) fail(n, `“${name}” is set up as ${{ out: 'an output', in: 'an input', pullup: 'a button input', pwm: 'a PWM output', adc: 'an analog input', rgb: 'the RGB light', oled: 'the screen', dht: 'a temperature and humidity sensor', seg: 'a number display', i2c: 'the screen’s wires' }[d.kind]}, so it cannot be used like this.`);
       return d;
     };
 
@@ -78,7 +78,11 @@
       if ((m = /^read_percent\(\s*(\w+)\s*\)$/.exec(src))) {
         used.read_percent = true;
         const d = need(m[1], n, ['adc'], `ADC(Pin(${SB.board.pinCode(SB.board.defaults.adc)}))`);
-        return { k: /light|ldr|bright/i.test(m[1]) ? 'light' : 'knob', pin: d.pin };
+        return { k: /light|ldr|bright/i.test(m[1]) ? 'light' : /joy|stick/i.test(m[1]) ? 'joy' : 'knob', pin: d.pin };
+      }
+      if ((m = /^read_(temperature|humidity)\(\s*(\w+)\s*\)$/.exec(src))) {
+        used['read_' + m[1]] = true;
+        return { k: m[1] === 'humidity' ? 'humid' : 'temp', pin: need(m[2], n, ['dht'], `dht.DHT22(Pin(${SB.board.pinCode(SB.board.defaults.dht)}))`).pin };
       }
       if ((m = /^distance_cm\(\s*(\w+)\s*,\s*(\w+)\s*\)$/.exec(src))) {
         used.distance_cm = true;
@@ -175,6 +179,21 @@
         return b;
       }
 
+      // more parts to set up: a temperature sensor and a number display
+      if ((m = /^(\w+)\s*=(?!=)\s*(?:dht\.DHT(?:22|11)|tm1637\.TM1637)\(/.exec(s))) {
+        const name = m[1], rhs = s.slice(s.indexOf('=') + 1).trim();
+        if (KEYWORDS.includes(name)) fail(n, `“${name}” is a word Python already uses. Pick another name.`);
+        if (ln.ind > 0) fail(n, 'Set up your parts at the top of the program, not inside a loop.');
+        let q;
+        if (/^dht/.test(rhs)) {
+          if (!(q = /^dht\.DHT(?:22|11)\(\s*(Pin\([^)]*\))\s*\)$/.exec(rhs))) fail(n, `A temperature sensor is set up like this: dht.DHT22(Pin(${SB.board.pinCode(SB.board.defaults.dht)}))`);
+          decl[name] = { kind: 'dht', pin: parsePin(q[1], n).pin };
+        } else {
+          if (!(q = /^tm1637\.TM1637\(\s*clk\s*=\s*(Pin\([^)]*\))\s*,\s*dio\s*=\s*(Pin\([^)]*\))\s*\)$/.exec(rhs))) fail(n, `A number display is set up like this: tm1637.TM1637(clk=Pin(${SB.board.pinCode(SB.board.defaults.clk)}), dio=Pin(${SB.board.pinCode(SB.board.defaults.dio)}))`);
+          decl[name] = { kind: 'seg', clk: parsePin(q[1], n).pin, dio: parsePin(q[2], n).pin };
+        }
+        return null;
+      }
       // setting things up: name = Pin(...), PWM(...), ADC(...)
       if ((m = /^(\w+)\s*=(?!=)\s*(Pin|PWM|ADC|NeoPixel|I2C|SSD1306_I2C)\((.*)\)$/.exec(s))) {
         const name = m[1], rhs = s.slice(s.indexOf('=') + 1).trim();
@@ -256,6 +275,26 @@
         if ((q = /^str\((.+)\)\s*,\s*(-?\d+)\s*,\s*(-?\d+)$/.exec(a))) return mk(n, 'oled_value', { value: value(q[1], n), x: Number(q[2]), y: Number(q[3]), scr });
         fail(n, `Write words like ${m[1]}.text("Hello", 0, 0), or a number like ${m[1]}.text(str(count), 0, 0)`);
       }
+      // number display
+      if ((m = /^(\w+)\.(number|show)\((.*)\)$/.exec(s)) && decl[m[1]] && decl[m[1]].kind === 'seg') {
+        const d = decl[m[1]], a = m[3].trim();
+        if (m[2] === 'show') {
+          if (!/^(["'])\s*\1$/.test(a)) fail(n, `To clear the display write ${m[1]}.show("    "). To show a number write ${m[1]}.number(5)`);
+          return mk(n, 'seg_clear', { clk: d.clk, dio: d.dio });
+        }
+        const q = /^int\((.+)\)$/.exec(a);
+        if (!a) fail(n, `Put a number in the brackets, like ${m[1]}.number(5)`);
+        return mk(n, 'seg_number', { value: value(q ? q[1] : a, n), clk: d.clk, dio: d.dio });
+      }
+      // motor
+      if ((m = /^spin_motor\(\s*(\w+)\s*,\s*(\w+)\s*,\s*(.+)\)$/.exec(s))) {
+        used.spin_motor = true;
+        const eg = (job) => `PWM(${ex(job)}, freq=1000)`;
+        const a = need(m[1], n, ['pwm'], eg('ma')).pin, b = need(m[2], n, ['pwm'], eg('mb')).pin, sp = m[3].trim();
+        if (NUM.test(sp) && Number(sp) === 0) return mk(n, 'motor_stop', { a, b });
+        const back = sp[0] === '-', v = value(back ? sp.slice(1) : sp, n);
+        return mk(n, 'motor', { a, b, dir: back ? 'backward' : 'forward', value: v });
+      }
       if ((m = /^draw_bar\(\s*(\w+)\s*,\s*(-?\d+)\s*,\s*(.+)\)$/.exec(s))) {
         used.draw_bar = true;
         const d = need(m[1], n, ['oled'], 'SSD1306_I2C(128, 64, i2c)');
@@ -315,7 +354,7 @@
       }
 
       if ((m = /^(\w+)\.(\w+)\(/.exec(s)) && decl[m[1]]) {
-        const can = { out: '.value(1), .value(0), .on() or .off()', pwm: '.freq(262) and .duty_u16(32768), or use set_brightness / set_servo', in: '.value() inside an “if”', pullup: '.value() inside an “if”', adc: `read_percent(${m[1]})`, rgb: `${m[1]}[0] = (50, 0, 0) and then ${m[1]}.write()`, oled: '.fill(0), .text(...), .rect(...), .fill_rect(...), .line(...), .pixel(...) and .show()', i2c: 'nothing by itself; it is handed to SSD1306_I2C' }[decl[m[1]].kind];
+        const can = { dht: `read_temperature(${m[1]}) and read_humidity(${m[1]})`, seg: '.number(5) and .show("    ")', out: '.value(1), .value(0), .on() or .off()', pwm: '.freq(262) and .duty_u16(32768), or use set_brightness / set_servo', in: '.value() inside an “if”', pullup: '.value() inside an “if”', adc: `read_percent(${m[1]})`, rgb: `${m[1]}[0] = (50, 0, 0) and then ${m[1]}.write()`, oled: '.fill(0), .text(...), .rect(...), .fill_rect(...), .line(...), .pixel(...) and .show()', i2c: 'nothing by itself; it is handed to SSD1306_I2C' }[decl[m[1]].kind];
         fail(n, `“${m[1]}” cannot do “.${m[2]}(...)”. Check the spelling. It can do: ${can}.`);
       }
       if ((m = /^time\.(\w+)\(/.exec(s))) fail(n, `“time.${m[1]}” is not known here. To wait, write time.sleep(1).`);

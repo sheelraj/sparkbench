@@ -46,11 +46,11 @@
     `<g fill="none" stroke="#ff6a13" stroke-width="2.5" stroke-linecap="round">` +
     `<path d="M${cx + r} ${cy - 9} q7 9 0 18"/><path d="M${cx + r + 7} ${cy - 15} q12 15 0 30"/>` +
     `<path d="M${cx - r} ${cy - 9} q-7 9 0 18"/><path d="M${cx - r - 7} ${cy - 15} q-12 15 0 30"/></g>`;
-  function slider(p, x0, x1, y, min, max) {
-    const tx = x0 + ((p.input.value - min) / (max - min)) * (x1 - x0);
+  function slider(p, x0, x1, y, min, max, key) { // key: which input it changes ('value' unless said)
+    const tx = x0 + ((p.input[key || 'value'] - min) / (max - min)) * (x1 - x0);
     return `<line x1="${x0}" y1="${y}" x2="${x1}" y2="${y}" class="sl-track"/><line x1="${x0}" y1="${y}" x2="${tx}" y2="${y}" class="sl-fill"/>` +
       `<circle cx="${tx}" cy="${y}" r="6.5" class="sl-thumb"/>` +
-      `<rect x="${x0 - 10}" y="${y - 12}" width="${x1 - x0 + 20}" height="24" fill="transparent" class="grab-x" data-act="slider" data-part="${p.id}" data-x0="${x0}" data-x1="${x1}" data-min="${min}" data-max="${max}"/>`;
+      `<rect x="${x0 - 10}" y="${y - 12}" width="${x1 - x0 + 20}" height="24" fill="transparent" class="grab-x" data-act="slider" data-part="${p.id}" data-key="${key || 'value'}" data-x0="${x0}" data-x1="${x1}" data-min="${min}" data-max="${max}"/>`;
   }
   const pill = (x, y, w) => `<rect x="${x}" y="${y - 11}" width="${w}" height="22" rx="11" class="ui-pill"/>`;
   const uiY = (def, fl, y) => (fl ? def.h - y : y);

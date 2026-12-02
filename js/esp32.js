@@ -40,7 +40,7 @@
     apins: [1, 2, 4, 5, 6, 7, 8, 9, 10].map((n) => 'GPIO' + n), // ADC1; the other analog pins stop working when Wi-Fi is on
     gnd, led: null, rgb: 38, i2c: { sda: 'GPIO8', scl: 'GPIO9' },
     dHint: 'a numbered GPIO pin that is not greyed out', aHint: 'GPIO1 to GPIO10', power: '3V3',
-    defaults: { out: 'GPIO4', pwm: 'GPIO5', buzzer: 'GPIO6', servo: 'GPIO7', button: 'GPIO15', motion: 'GPIO16', adc: 'GPIO1', trig: 'GPIO17', echo: 'GPIO18' },
+    defaults: { out: 'GPIO4', pwm: 'GPIO5', buzzer: 'GPIO6', servo: 'GPIO7', button: 'GPIO15', motion: 'GPIO16', adc: 'GPIO1', trig: 'GPIO17', echo: 'GPIO18', dht: 'GPIO10', ma: 'GPIO11', mb: 'GPIO12', clk: 'GPIO13', dio: 'GPIO14' },
     pinCode: (id) => String(SB.pinNum(id)),
     pinVar: (id) => String(SB.pinNum(id)),
     fromCode(t) { return /^\d+$/.test(t.trim()) ? 'GPIO' + Number(t) : null; },

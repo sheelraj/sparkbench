@@ -103,6 +103,7 @@
       const d = SB.PARTS[p.type], v = SB.view(b, hw, p), fl = SB.isFlipped(p);
       if (p.type === 'oled' && v.on) v.url = SB.oledImage(hw.oleds[SB.screenNo(p.n)]);
       if (p.type === 'servo') v.shown = shown[p.id] || 0;
+      if (p.type === 'motor') v.spin = shown[p.id] || 0;
       s += `<g transform="translate(${p.x} ${p.y})" class="part" data-act="part" data-part="${p.id}">`;
       s += `<rect width="${d.w}" height="${d.h}" fill="transparent"/>`; // grab area
       // The artwork is drawn legs-down; flip it to face the board and mirror it if Tidy up turned the part around.
@@ -199,7 +200,17 @@
   function applySlider(pt) {
     const g = gesture, p = ws().bench.parts.find((p) => p.id === g.part);
     if (!p) return;
-    p.input.value = Math.round(g.min + clamp((pt.x - p.x - g.x0) / (g.x1 - g.x0), 0, 1) * (g.max - g.min));
+    p.input[g.key || 'value'] = Math.round(g.min + clamp((pt.x - p.x - g.x0) / (g.x1 - g.x0), 0, 1) * (g.max - g.min));
+    dirty();
+  }
+  /* dragging a joystick: the stick follows the pointer, inside its round travel */
+  function applyPad(pt) {
+    const g = gesture, p = ws().bench.parts.find((p) => p.id === g.part);
+    if (!p) return;
+    let dx = (pt.x - p.x - g.cx) / g.r, dy = (pt.y - p.y - g.cy) / g.r;
+    const len = Math.hypot(dx, dy);
+    if (len > 1) { dx /= len; dy /= len; }
+    p.input.x = Math.round(50 + dx * 50); p.input.y = Math.round(50 - dy * 50);
     dirty();
   }
 
@@ -227,8 +238,11 @@
     else if (act === 'press' && part) { part.input.pressed = true; gesture = { type: 'press', part: part.id }; }
     else if (act === 'slider' && part) {
       const d = el.dataset;
-      gesture = { type: 'slider', part: part.id, x0: +d.x0, x1: +d.x1, min: +d.min, max: +d.max };
+      gesture = { type: 'slider', part: part.id, key: d.key, x0: +d.x0, x1: +d.x1, min: +d.min, max: +d.max };
       applySlider(pt);
+    } else if (act === 'pad' && part) {
+      gesture = { type: 'pad', part: part.id, cx: +el.dataset.cx, cy: +el.dataset.cy, r: +el.dataset.r };
+      applyPad(pt);
     } else if (act === 'partinfo' && part) {
       const next = infoPart === part.id ? null : part.id;
       if (tourOn) setBoardTour(false);
@@ -249,6 +263,7 @@
       if (Math.hypot(e.clientX - gesture.x0, e.clientY - gesture.y0) > 8) gesture.moved = true;
       pointer = pt; dirty();
     } else if (gesture.type === 'slider') applySlider(pt);
+    else if (gesture.type === 'pad') applyPad(pt);
     else if (gesture.type === 'move') {
       const p = ws().bench.parts.find((p) => p.id === gesture.part);
       if (!p) return;
@@ -273,6 +288,9 @@
     } else if (g.type === 'press') {
       const p = ws().bench.parts.find((p) => p.id === g.part);
       if (p) p.input.pressed = false;
+    } else if (g.type === 'pad') { // let go and the stick springs back to the middle
+      const p = ws().bench.parts.find((p) => p.id === g.part);
+      if (p) { p.input.x = 50; p.input.y = 50; }
     } else save();
     dirty();
   }
@@ -403,13 +421,15 @@
       case 'rgb': return sel(P, 'colour', Object.keys(SB.RGB).map((n) => opt(n, v)).join(''));
       case 'scr': // which screen to draw on: only asked when there are two
         return SB.screenNo(v) === 2 || ws().bench.parts.filter((p) => p.type === 'oled').length > 1 ? '<span>on</span>' + sel(P, 'which screen', opt('1', String(SB.screenNo(v)), 'screen 1') + opt('2', String(SB.screenNo(v)), 'screen 2')) : '';
+      case 'dir': return sel(P, 'direction', opt('forward', v) + opt('backward', v));
       case 'fill': return sel(P, 'outline or filled', opt('outline', v, 'an outline') + opt('filled', v, 'a filled'));
       case 'num': return `<input type="number" step="any" ${P} value="${Number(v) || 0}" aria-label="number">`;
       case 'text': return `<input type="text" ${P} value="${esc(v)}" maxlength="40" aria-label="words to print">`;
       case 'value': {
         let h = sel(`data-kp="${path}"`, 'kind of value', Object.entries(SB.VALUE_KINDS).map(([k, l]) => opt(k, v.k, l)).join(''));
         if (v.k === 'num') h += field(v.v, 'num', path + '.v');
-        else if (v.k === 'knob' || v.k === 'light') h += field(v.pin, 'apin', path + '.pin');
+        else if (v.k === 'knob' || v.k === 'light' || v.k === 'joy') h += field(v.pin, 'apin', path + '.pin');
+        else if (v.k === 'temp' || v.k === 'humid') h += field(v.pin, 'dpin', path + '.pin');
         else if (v.k === 'dist') h += '<span>trig</span>' + field(v.trig, 'dpin', path + '.trig') + '<span>echo</span>' + field(v.echo, 'dpin', path + '.echo');
         else if (v.k === 'var') h += field(v.name, 'var', path + '.name');
         return `<span class="slot">${h}</span>`;
@@ -780,7 +800,7 @@
   runBtn.addEventListener('click', () => (running ? stop() : run()));
 
   /* ---------- missions panel ---------- */
-  const DRAWER = [['led', 'Red LED', 'red'], ['led', 'Yellow LED', 'yellow'], ['led', 'Green LED', 'green'], ['led', 'Blue LED', 'blue'], ['button', 'Button'], ['buzzer', 'Buzzer'], ['knob', 'Knob'], ['light', 'Light sensor'], ['servo', 'Servo'], ['dist', 'Distance sensor'], ['motion', 'Motion sensor'], ['oled', 'OLED screen']];
+  const DRAWER = [['led', 'Red LED', 'red'], ['led', 'Yellow LED', 'yellow'], ['led', 'Green LED', 'green'], ['led', 'Blue LED', 'blue'], ['button', 'Button'], ['buzzer', 'Buzzer'], ['knob', 'Knob'], ['light', 'Light sensor'], ['servo', 'Servo'], ['dist', 'Distance sensor'], ['motion', 'Motion sensor'], ['oled', 'OLED screen'], ['rgbled', 'RGB LED'], ['dht', 'Temp + humidity'], ['motor', 'Motor + driver'], ['joystick', 'Joystick'], ['relay', 'Relay'], ['seg', 'Number display']];
   const drawer = () => DRAWER.filter(([t]) => !SB.PARTS[t].boards || SB.PARTS[t].boards.includes(SB.board.id));
   function renderPanel() {
     const m = mission();
@@ -977,6 +997,7 @@
     const w = ws(), b = w.bench;
     hw.powered = powered();
     b.parts.forEach((p) => {
+      if (p.type === 'motor') { const sp = SB.view(b, hw, p).speed; if (sp) { shown[p.id] = ((shown[p.id] || 0) + sp * 30 + 360) % 360; dirty(); } }
       if (p.type !== 'servo') return;
       const tgt = SB.view(b, hw, p).angle, cur = shown[p.id] || 0;
       if (tgt == null) return;
@@ -984,7 +1005,7 @@
       else if (cur !== tgt) { shown[p.id] = tgt; dirty(); }
     });
     audioTick();
-    const sig = JSON.stringify(hw.pins) + '|' + (hw.oleds ? hw.oleds[1].rev + ',' + hw.oleds[2].rev : '') + '|' + (hw.rgb || '');
+    const sig = JSON.stringify(hw.pins) + '|' + (hw.oleds ? hw.oleds[1].rev + ',' + hw.oleds[2].rev : '') + '|' + (hw.rgb || '') + '|' + JSON.stringify(hw.seg);
     if (sig !== lastSig) { lastSig = sig; dirty(); }
     if (running) observeMission();
   }

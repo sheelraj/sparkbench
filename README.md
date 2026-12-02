@@ -9,6 +9,7 @@ A browser app where kids wire up a microcontroller board, program it with drag-a
 - **Expand** – the bench and the block editor each have an Expand button that fills the window; Shrink or Esc goes back. In Free build, the expanded bench shows a parts bar down the left side; drag a part from it onto the mat.
 - **Tidy up** – one button moves each part next to the pins it uses, turns it around if that untangles its legs, and switches GND wires to the nearest GND pin, so wires cross as little as possible. Wires that must reach the far edge of the board run around its side.
 - **Two boards** – an UNO-style board (R4 WiFi layout) and an ESP32-S3 dev board (DevKitC-1 v1.1 layout) with its real GPIO numbers, two USB-C ports and a built-in RGB light. A Board dropdown in the top bar chooses which one is on the bench. Each board has its own missions and its own Free build bench. Pins the ESP32 keeps for itself are greyed out, and wiring to one is explained.
+- **More parts (both boards)** – RGB LED (mix colours with three pins), temperature and humidity sensor (DHT22, with sliders for both readings), motor with driver (spin forward or backward at any speed), joystick (two analog readings and a push button; drag the stick), relay (a switch the board flips, which joins its COM and NO legs) and a 4-digit number display (TM1637). New blocks: spin motor, stop motor, show a number, clear the display, and the values “joystick on”, “temperature” and “humidity”.
 - **OLED screen (ESP32)** – a 0.96 inch, 128 x 64, I2C screen (the SSD1306 kind). Blocks write words and values, draw bars, boxes, lines and dots, clear the screen and update it. As on the real thing, nothing appears until the screen is updated. The bench holds up to two screens: the second has its own address (0x3D) and can be chained leg to leg from the first, and each Screen block then asks which screen to draw on.
 - **8 parts** – LED (four colours), button, buzzer, knob, light sensor, servo, distance sensor, motion sensor. Sensors have sliders or press-and-hold controls so kids can test their code.
 - **Blocks** – loops, if/else, wait, lights, brightness, sound, servo, print and variables. Drag them from the list, or click one to add it at the end. Drag a block out of the program to delete it.
@@ -46,6 +47,7 @@ Every later commit to `main` updates the live site.
 | `js/art.js` | The drawings: the UNO-style board, every part and the power sources, as SVG |
 | `js/esp32.js` | The ESP32-S3 board: pins, which ones are usable, how its code is written, and its drawing |
 | `js/oled.js` | The OLED screen: the simulated display, the part and its drawing |
+| `js/parts2.js` | More parts: RGB LED, temperature and humidity sensor, motor, joystick, relay, number display |
 | `js/font.js` | The screen's 5x7 font (made by `tools/make_font.py` from `tools/font5x7.txt`) |
 | `js/blocks.js` | Block definitions and the MicroPython generator |
 | `js/sim.js` | Pin states, how parts react, wiring checks, the block runner |
@@ -94,6 +96,8 @@ The simulator is not an emulator. It runs the blocks directly and shows the matc
 
 - A breadboard and resistors
 - More ESP32 projects: Wi-Fi, a web page that controls the board, the screen on the UNO-style board
+- Number display on real hardware: `tm1637` is not built into MicroPython. Copy a `tm1637.py` driver file onto the board first (the same goes for `ssd1306.py` for the OLED).
+- Motors on real hardware: power the driver from its own battery pack, not the board's 5V pin, and join the grounds.
 - Two OLED screens on real hardware: both modules ship set to address 0x3C. The second one must be switched to 0x3D, usually by moving a small solder jumper on its back, or the two will answer at once.
 - More parts: RGB LED, LCD or OLED screen, DC motor, temperature sensor
 - Python beyond the block vocabulary: sums, `and`/`or`, `elif`, your own functions

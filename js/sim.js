@@ -11,6 +11,7 @@
        the numbered board pins on it, and the legs on it.
      With live = true a button that is being pressed joins its two legs, so it can switch other parts on and off.
      With live = 'closed' every button counts as pressed: that shows where electricity could go, for checking the wiring. */
+  let liveHw = null; // the running hardware, so a relay knows whether its IN pin is on
   function nets(bench, live) {
     const parent = {}, first = {};
     const node = (k) => (k in parent ? k : (parent[k] = k));
@@ -26,7 +27,23 @@
         join(T(w.part, w.term), k);
       } else if (w.to) join(T(w.part, w.term), T(w.to.part, w.to.term));
     });
-    if (live) bench.parts.forEach((p) => { if (p.type === 'button' && (live === 'closed' || p.input.pressed)) join(T(p.id, 'p1'), T(p.id, 'p2')); });
+    if (live) {
+      const all = live === 'closed', same = (a, b) => a in parent && b in parent && find(a) === find(b);
+      bench.parts.forEach((p) => {
+        if (p.type === 'button' && (all || p.input.pressed)) join(T(p.id, 'p1'), T(p.id, 'p2'));
+        if (p.type === 'joystick' && !all && p.input.pressed) join(T(p.id, 'sw'), T(p.id, 'gnd')); // pushing the stick joins SW to ground
+      });
+      // a relay that is switched on joins COM to NO. It is on when it has power and its IN pin is high.
+      bench.parts.forEach((p) => {
+        if (p.type !== 'relay') return;
+        let on = all;
+        if (!on && liveHw && liveHw.powered && same(T(p.id, 'gnd'), 'N|GND') && (same(T(p.id, 'vcc'), 'N|5V') || same(T(p.id, 'vcc'), 'N|3V3'))) {
+          const pin = Object.keys(parent).find((k) => k[0] === 'P' && same(k, T(p.id, 'in')));
+          on = !!pin && liveHw.level(pin.slice(2)) >= 0.5;
+        }
+        if (on) join(T(p.id, 'com'), T(p.id, 'no'));
+      });
+    }
     const groups = {};
     Object.keys(parent).forEach((k) => {
       const r = find(k), g = groups[r] || (groups[r] = { gnd: null, power: null, pins: [], terms: [] });
@@ -55,8 +72,8 @@
   const oledWired = (bench, p) => !!SB.board.i2c && powered(bench, p) && reaches(bench, p.id, 'scl', SB.board.i2c.scl, true) && reaches(bench, p.id, 'sda', SB.board.i2c.sda, true);
 
   class Hardware {
-    constructor(getBench) { this.getBench = getBench; this.onPrint = null; this.powered = false; this.reset(); }
-    reset() { this.pins = {}; this.printed = 0; this.rgb = null; this.oleds = SB.Oled ? { 1: new SB.Oled(), 2: new SB.Oled() } : null; this.oled = this.oleds ? this.oleds[1] : null; } // oled is screen 1
+    constructor(getBench) { liveHw = this; this.getBench = getBench; this.onPrint = null; this.powered = false; this.reset(); }
+    reset() { this.pins = {}; this.seg = {}; this.printed = 0; this.rgb = null; this.oleds = SB.Oled ? { 1: new SB.Oled(), 2: new SB.Oled() } : null; this.oled = this.oleds ? this.oleds[1] : null; } // oled is screen 1
     setRgb(r, g, b) { this.rgb = [r, g, b].map((c) => clamp(Math.round(Number(c) || 0), 0, 255)); }
     pin(p) { return this.pins[p] || (this.pins[p] = { mode: null, v: 0, duty: 0, freq: 0, angle: null }); }
     write(p, on) { Object.assign(this.pin(p), { mode: 'out', v: on ? 1 : 0 }); }
@@ -84,8 +101,23 @@
     analog(pin) {
       const b = this.getBench();
       const p = b.parts.find((p) => (p.type === 'knob' || p.type === 'light') && reaches(b, p.id, 'out', pin, true) && powered(b, p));
-      return p ? Math.round(p.input.value) : 0;
+      if (p) return Math.round(p.input.value);
+      // a joystick is two knobs: X and Y
+      for (const j of b.parts) {
+        if (j.type !== 'joystick' || !powered(b, j)) continue;
+        if (reaches(b, j.id, 'vrx', pin, true)) return Math.round(j.input.x);
+        if (reaches(b, j.id, 'vry', pin, true)) return Math.round(j.input.y);
+      }
+      return 0;
     }
+    /* what: 'temp' (degrees Celsius) or 'hum' (percent) */
+    dht(pin, what) {
+      const b = this.getBench();
+      const p = b.parts.find((p) => p.type === 'dht' && reaches(b, p.id, 'data', pin, true) && powered(b, p));
+      return p ? Math.round(p.input[what]) : 0;
+    }
+    /* the 4-digit display on these two pins shows this text */
+    segShow(clk, dio, text) { this.seg[clk + '|' + dio] = String(text).padStart(4, ' ').slice(-4); }
     distance(trig, echo) {
       const b = this.getBench();
       const p = b.parts.find((p) => p.type === 'dist' && reaches(b, p.id, 'trig', trig, true) && reaches(b, p.id, 'echo', echo, true) && powered(b, p));
@@ -110,6 +142,15 @@
     if (p.type === 'servo') {
       const a = pin('sig'), s = a && hw.pins[a];
       return { angle: powered(bench, p) && s && s.mode === 'servo' ? s.angle : null };
+    }
+    const lvl = (a) => (SB.isPower(a) ? (hw.powered ? 1 : 0) : a && SB.isDigital(a) ? hw.level(a) : 0);
+    const alive = () => hw.powered && powered(bench, p);
+    if (p.type === 'rgbled') return SB.isGnd(pin('gnd')) ? { r: lvl(pin('r')), g: lvl(pin('g')), b: lvl(pin('b')) } : { r: 0, g: 0, b: 0 };
+    if (p.type === 'motor') return { speed: alive() ? lvl(pin('in1')) - lvl(pin('in2')) : 0 };
+    if (p.type === 'relay') return { on: alive() && lvl(pin('in')) >= 0.5 };
+    if (p.type === 'seg') {
+      const text = hw.seg[pin('clk') + '|' + pin('dio')];
+      return { on: alive() && text != null, text: text || '' };
     }
     if (p.type === 'oled') return { on: !!(hw.powered && hw.oled && oledWired(bench, p)) };
     return {};
@@ -159,6 +200,27 @@
       } else if (p.type === 'motion') {
         needPower();
         if (!SB.isDigital(pin('out'))) out.push(`${n}: the OUT leg needs a wire to ${dig}.`);
+      } else if (p.type === 'rgbled') {
+        if (!SB.isGnd(pin('gnd'))) out.push(`${n}: the – leg (the longest one) needs a wire to a GND pin.`);
+        if (!['r', 'g', 'b'].some((t) => SB.isDigital(pin(t)) || SB.isPower(pin(t)))) out.push(`${n}: wire at least one of the R, G and B legs to ${dig}.`);
+      } else if (p.type === 'dht') {
+        needPower();
+        if (!SB.isDigital(pin('data'))) out.push(`${n}: the DATA leg needs a wire to ${dig}.`);
+      } else if (p.type === 'motor') {
+        needPower('5V');
+        if (!SB.isDigital(pin('in1'))) out.push(`${n}: the A leg needs a wire to ${dig}.`);
+        if (!SB.isDigital(pin('in2'))) out.push(`${n}: the B leg needs a wire to ${dig}.`);
+      } else if (p.type === 'joystick') {
+        needPower();
+        if (!SB.isAnalog(pin('vrx')) && !SB.isAnalog(pin('vry'))) out.push(`${n}: wire the X or Y leg to ${ana}.`);
+        if (esp && SB.is5V(pin('vcc'))) out.push(`${n}: on an ESP32, power the joystick from 3V3, not 5V. A pin can be damaged by more than 3.3 volts.`);
+      } else if (p.type === 'relay') {
+        needPower('5V');
+        if (!SB.isDigital(pin('in'))) out.push(`${n}: the IN leg needs a wire to ${dig}.`);
+      } else if (p.type === 'seg') {
+        needPower();
+        if (!SB.isDigital(pin('clk'))) out.push(`${n}: the CLK leg needs a wire to ${dig}.`);
+        if (!SB.isDigital(pin('dio'))) out.push(`${n}: the DIO leg needs a wire to ${dig}.`);
       } else if (p.type === 'oled') {
         needPower('3V3');
         if (!board.i2c) out.push(`${n}: this board has no screen pins set up in Sparkbench yet. Use it with the ESP32-S3 board.`);
@@ -174,7 +236,8 @@
       else if (g.pins.length > 1) out.push(`Pins ${g.pins.join(' and ')} are joined together by wires. Each pin should have its own job.`);
     });
     nets(bench, 'closed').all.forEach((g) => { // with every button pressed, does each group of legs lead somewhere?
-      const legs = g.terms.map(([id, t]) => { const p = bench.parts.find((p) => p.id === id); return p ? `${name(p)} (${(SB.PARTS[p.type].terms.find((x) => x.id === t) || {}).label || 'leg'})` : ''; }).filter(Boolean);
+      const wired = ([id, t]) => bench.wires.some((w) => (w.part === id && w.term === t) || (w.to && w.to.part === id && w.to.term === t));
+      const legs = g.terms.filter(wired).map(([id, t]) => { const p = bench.parts.find((p) => p.id === id); return p ? `${name(p)} (${(SB.PARTS[p.type].terms.find((x) => x.id === t) || {}).label || 'leg'})` : ''; }).filter(Boolean);
       if (!g.gnd && !g.power && !g.pins.length && legs.length > 1) out.push(`${legs.join(' and ')} are wired to each other, but neither leads to the board yet.`);
     });
     // wires that end on a pin the board keeps for itself
@@ -182,6 +245,9 @@
     special.forEach((pin) => out.push(`${SB.PINS[pin].label === String(SB.pinNum(pin)) ? pin : SB.PINS[pin].label} is a special pin. ${SB.PINS[pin].note} Pick another pin.`));
     const used = new Set([...u.out, ...u.pwm, ...u.tone, ...u.servo, ...u.button, ...u.motion, ...u.adc]);
     u.dist.forEach((d) => { used.add(d.trig); used.add(d.echo); });
+    u.motor.forEach((m) => { used.add(m.a); used.add(m.b); });
+    u.seg.forEach((d) => { used.add(d.clk); used.add(d.dio); });
+    u.dht.forEach((p) => used.add(p));
     used.forEach((pin) => {
       if (pin === board.led && (u.out.has(pin) || u.pwm.has(pin))) return; // built-in LED
       if (!bench.wires.some((w) => w.pin === pin)) out.push(`Your code uses pin ${pin}, but nothing is wired to ${pin}.`);
@@ -220,7 +286,9 @@
       const hw = this.hw;
       switch (v.k) {
         case 'num': return Number(v.v) || 0;
-        case 'knob': case 'light': return hw.analog(v.pin);
+        case 'knob': case 'light': case 'joy': return hw.analog(v.pin);
+        case 'temp': return hw.dht(v.pin, 'temp');
+        case 'humid': return hw.dht(v.pin, 'hum');
         case 'dist': return hw.distance(v.trig, v.echo);
         case 'var': return this.vars[v.name] || 0;
         case 'button': return hw.button(v.pin);
@@ -256,6 +324,10 @@
         case 'tone': hw.tone(f.pin, SB.NOTES[f.note] || 262); break;
         case 'tone_off': hw.tone(f.pin, 0); break;
         case 'servo': hw.servo(f.pin, this.val(f.value)); break;
+        case 'motor': { const s = clamp(this.val(f.value), 0, 100), back = f.dir === 'backward'; hw.pwm(f.a, back ? 0 : s); hw.pwm(f.b, back ? s : 0); break; }
+        case 'motor_stop': hw.pwm(f.a, 0); hw.pwm(f.b, 0); break;
+        case 'seg_number': hw.segShow(f.clk, f.dio, clamp(Math.round(this.val(f.value)), -999, 9999)); break;
+        case 'seg_clear': hw.segShow(f.clk, f.dio, ''); break;
         case 'print_text': hw.print(f.text); break;
         case 'print_val': { const v = this.val(f.value); hw.print(Number.isInteger(v) ? v : Math.round(v * 100) / 100); break; }
         case 'set_var': this.vars[f.name] = this.val(f.value); break;

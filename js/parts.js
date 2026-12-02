@@ -43,7 +43,7 @@
       apins: ['A0', 'A1', 'A2', 'A3', 'A4', 'A5'],
       gnd: { top: ['GND1'], bot: ['GND2', 'GND3'] },
       led: 'D13', dHint: 'D2 to D13', aHint: 'A0 to A5', power: '5V',
-      defaults: { out: 'D13', pwm: 'D9', buzzer: 'D6', servo: 'D5', button: 'D2', motion: 'D3', adc: 'A0', trig: 'D9', echo: 'D10' },
+      defaults: { out: 'D13', pwm: 'D9', buzzer: 'D6', servo: 'D5', button: 'D2', motion: 'D3', adc: 'A0', trig: 'D9', echo: 'D10', dht: 'D4', ma: 'D10', mb: 'D11', clk: 'D7', dio: 'D12' },
       pinCode: (id) => `"${id}"`,
       pinVar: (id) => id.toLowerCase(),
       fromCode(t) {
