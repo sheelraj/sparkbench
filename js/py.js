@@ -60,6 +60,7 @@
     const used = {};      // helper functions the code calls
     const lines = {};
     let sawBlock = false; // becomes true at the first line that makes a block
+    const started = {}; // variables whose starting value has been seen
     let pos = 0;
 
     // an example line for this board, e.g. Pin("D8", Pin.OUT) or Pin(4, Pin.OUT)
@@ -355,7 +356,8 @@
         const c = new RegExp('^' + name + '\\s*([+-])\\s*(-?\\d+(?:\\.\\d+)?)$').exec(rhs);
         if (c) return mk(n, 'change_var', { name, by: Number(c[2]) * (c[1] === '-' ? -1 : 1) });
         // "count = 0" before anything else just gives the variable its starting value: no block needed
-        if (ln.ind === 0 && !sawBlock && rhs === '0') return null;
+        // (only the first time for each variable: a second one is a real “set to 0” block)
+        if (ln.ind === 0 && !sawBlock && rhs === '0' && !started[name]) { started[name] = true; return null; }
         return mk(n, 'set_var', { name, value: value(rhs, n) });
       }
 
@@ -372,7 +374,6 @@
 
     if (L.length && L[0].ind > 0) fail(L[0].n, 'The first line of a program starts at the left edge, with no spaces in front.');
     const program = block(0);
-    if (pos < L.length) fail(L[pos].n, 'This line is not lined up with the lines above it.');
     const notes = [];
     const missing = HELPERS.filter((h) => used[h] && !defined[h]);
     if (missing.length) notes.push(`${missing.join(', ')} ${missing.length > 1 ? 'are helpers' : 'is a helper'} that SparkBop knows. A real board needs ${missing.length > 1 ? 'them' : 'it'} written out; “Tidy code” adds ${missing.length > 1 ? 'them' : 'it'}.`);

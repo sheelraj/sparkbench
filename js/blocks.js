@@ -145,6 +145,7 @@
   const pv = (p) => SB.board.pinVar(p);   // the pin's part of a variable name
   const pc = (p) => SB.board.pinCode(p);  // the pin as written in code
   const num = (n) => String(Number(n) || 0);
+  const px = (n) => String(Math.round(Number(n) || 0)); // a place on the screen is a whole number of dots; a real screen refuses anything else
   const kind = (p) => p.replace(/\d+/g, '');
   const byPin = (a, b) => (kind(a) === kind(b) ? SB.pinNum(a) - SB.pinNum(b) : a < b ? -1 : 1);
 
@@ -247,7 +248,7 @@
             a(`if ${expr(f.cond)}:`); emit(b.body, ind + 1);
             if (b.else.length) { a('else:'); emit(b.else, ind + 1); }
             break;
-          case 'wait': a(`time.sleep(${num(f.secs)})`); break;
+          case 'wait': a(`time.sleep(${num(Math.max(0, Number(f.secs) || 0))})`); break; // a wait cannot be negative
           case 'pin_on': a(`pin_${pv(f.pin)}.value(${f.state === 'on' ? 1 : 0})`); break;
           case 'brightness': a(`set_brightness(led_${pv(f.pin)}, ${expr(f.value)})`); break;
           case 'tone': a(`buzzer_${pv(f.pin)}.freq(${SB.NOTES[f.note]})  # note ${f.note}`); a(`buzzer_${pv(f.pin)}.duty_u16(32768)`); break;
@@ -268,11 +269,11 @@
           case 'change_var': a(`${f.name} = ${f.name} + ${num(f.by)}`); break;
           case 'rgb': a(`light[0] = (${(SB.RGB[f.color] || SB.RGB.off).join(', ')})  # ${f.color}`); a('light.write()'); break;
           case 'oled_clear': a(`${scr(f)}.fill(0)`); break;
-          case 'oled_text': a(`${scr(f)}.text(${JSON.stringify(String(f.text))}, ${num(f.x)}, ${num(f.y)})`); break;
-          case 'oled_value': a(`${scr(f)}.text(str(${expr(f.value)}), ${num(f.x)}, ${num(f.y)})`); break;
-          case 'oled_bar': a(`draw_bar(${scr(f)}, ${num(f.y)}, ${expr(f.value)})`); break;
-          case 'oled_box': a(`${scr(f)}.${f.fill === 'filled' ? 'fill_rect' : 'rect'}(${num(f.x)}, ${num(f.y)}, ${num(f.w)}, ${num(f.h)}, 1)`); break;
-          case 'oled_line': a(`${scr(f)}.line(${num(f.x1)}, ${num(f.y1)}, ${num(f.x2)}, ${num(f.y2)}, 1)`); break;
+          case 'oled_text': a(`${scr(f)}.text(${JSON.stringify(String(f.text))}, ${px(f.x)}, ${px(f.y)})`); break;
+          case 'oled_value': a(`${scr(f)}.text(str(${expr(f.value)}), ${px(f.x)}, ${px(f.y)})`); break;
+          case 'oled_bar': a(`draw_bar(${scr(f)}, ${px(f.y)}, ${expr(f.value)})`); break;
+          case 'oled_box': a(`${scr(f)}.${f.fill === 'filled' ? 'fill_rect' : 'rect'}(${px(f.x)}, ${px(f.y)}, ${px(f.w)}, ${px(f.h)}, 1)`); break;
+          case 'oled_line': a(`${scr(f)}.line(${px(f.x1)}, ${px(f.y1)}, ${px(f.x2)}, ${px(f.y2)}, 1)`); break;
           case 'oled_dot': a(`${scr(f)}.pixel(${expr(f.x)}, ${expr(f.y)}, 1)`); break;
           case 'oled_show': a(`${scr(f)}.show()`); break;
         }

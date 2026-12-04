@@ -262,7 +262,7 @@
   SB.drawBoard = (hw, running, powered) => SB.board.draw(hw, running, powered);
 
   UNO.draw = function (hw, running, powered) {
-    const W = 360, H = 216, l13 = hw ? hw.level('D13') : 0;
+    const W = 360, H = 216, l13 = hw && powered ? hw.level('D13') : 0; // the L light needs board power, like everything else
     let s = `<g transform="translate(${BOARD.x} ${BOARD.y}) scale(${K})">`;
     s += `<rect x="2" y="7" width="${W}" height="${H}" rx="12" fill="#000" opacity=".3"/>`;
     s += `<rect width="${W}" height="${H}" rx="12" fill="url(#sbPcb)"/>`;

@@ -53,6 +53,7 @@ Every later commit to `main` updates the live site.
 | `js/sim.js` | Pin states, how parts react, wiring checks, the block runner |
 | `js/missions.js` | The guided missions |
 | `js/py.js` | Reads typed MicroPython back into blocks, with beginner-friendly error messages |
+| `tests/` | Automated tests and the coverage tool (see Tests below) |
 | `js/app.js` | The interface: bench, block editor, code view, panels |
 
 ### Adding a board
@@ -70,6 +71,30 @@ Add an entry to `SB.BLOCKS` in `js/blocks.js`, a `case` for it in `SB.generate` 
 ### Adding a part
 
 Add an entry to `SB.PARTS` in `js/parts.js` (size, legs), draw it in `js/art.js`, teach `SB.view` and `SB.benchIssues` in `js/sim.js` about it, and add it to the `DRAWER` list in `js/app.js`.
+
+## Tests
+
+Two suites check the app. Run both before you deploy.
+
+| Command | What it checks | Needs |
+|---|---|---|
+| `node tests/test.js` | The logic, with no browser: boards, parts, blocks, the MicroPython generator and reader, the simulator, the bench check and all 15 missions | Node only |
+| `node tests/ui.test.js` | The page itself in a real browser: clicking, dragging, wiring, typing Python, running, sound, saving and reloading | Playwright (see below) |
+| `node tests/coverage.js` | How much of `js/` the first suite runs. Add `--detail` to list code that never ran, `--min=100` to fail below 100% | Node only |
+| `node tests/ui.test.js --coverage` | The same for the browser suite. `--min=100` fails if `js/app.js` is not fully covered; `--only=wire` runs just the tests with "wire" in their name | Playwright |
+
+To set up the browser suite once:
+
+```
+npm install
+npx playwright install chromium
+```
+
+`npm test` runs the first suite, `npm run test:all` both, and `npm run coverage` both with the 100% check. GitHub runs all of it on every push to `main` (`.github/workflows/test.yml`), and `tools/deploy.sh` runs `tests/test.js` before it uploads anything.
+
+Coverage is counted per character of code, so an `if` or `?:` branch that never ran counts even when the rest of its line did. Nine lines in `js/app.js` are marked `// untestable: reason` and left out: they are safety nets that cannot be reached without breaking the app on purpose. The coverage report says how many lines it skipped.
+
+When you add a block, part, board or mission, most of the first suite picks it up by itself (it loops over everything in `SB.BLOCKS`, `SB.PARTS`, `SB.BOARDS` and `SB.MISSIONS`). Add a case of your own for anything new the part does on the bench, and run the coverage commands to see what your change left untested.
 
 ## Using the code on a real board
 

@@ -444,7 +444,8 @@
         || screenNeed(c, 'oled_text', 'write words'),
     },
   });
-  SB.MISSIONS.forEach((m) => Object.entries(NEED[m.id] || {}).forEach(([i, fn]) => { m.steps[i].need = fn; }));
+  // a typo in a mission id or step number here stops the page loading, so it cannot go unnoticed
+  Object.entries(NEED).forEach(([id, steps]) => { const m = SB.MISSIONS.find((x) => x.id === id); Object.entries(steps).forEach(([i, fn]) => { m.steps[i].need = fn; }); });
 
   /* Every mission starts the same way: a board does nothing until it has power. */
   SB.MISSIONS.forEach((m) => m.steps.unshift(m.board === 'esp32' ? {

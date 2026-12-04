@@ -1,0 +1,15 @@
+{
+  "name": "sparkbop",
+  "private": true,
+  "description": "SparkBop: electronics and coding for kids, in the browser. The site itself has no build step; this file only lists what the tests need.",
+  "scripts": {
+    "test": "node tests/test.js",
+    "test:ui": "node tests/ui.test.js",
+    "test:all": "node tests/test.js && node tests/ui.test.js",
+    "coverage": "node tests/coverage.js --min=100 && node tests/ui.test.js --min=100",
+    "coverage:detail": "node tests/coverage.js --detail && node tests/ui.test.js --detail"
+  },
+  "devDependencies": {
+    "playwright": "^1.63.0"
+  }
+}

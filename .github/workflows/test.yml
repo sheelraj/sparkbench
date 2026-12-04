@@ -7,7 +7,8 @@ on:
     branches: [main]
 
 jobs:
-  test:
+  logic:
+    name: Logic tests and coverage (no browser)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -16,3 +17,20 @@ jobs:
           node-version: 20
       - name: Run automated test suite
         run: node tests/test.js
+      - name: Check that the tests run every line of the logic
+        run: node tests/coverage.js --min=100
+
+  browser:
+    name: Browser tests and coverage (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Run the interface tests in a real browser, and check they cover js/app.js
+        run: node tests/ui.test.js --min=100

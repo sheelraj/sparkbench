@@ -160,7 +160,7 @@ body.max-bench.mode-free .tour-card { left: 130px; }
 .tour-card.at-right { left: auto !important; right: 10px; }
 .tour-card.at-low { top: auto; bottom: 50px; }
 /* Clicks pass through the part card to the bench, so a part hidden under it can still be reached; any bench click closes the card. */
-.tour-card.wide { pointer-events: none; }
+.tour-card { pointer-events: none; } /* the card never blocks a click on the bench underneath */
 .tour-card.wide .card-x { pointer-events: auto; }
 .card-x { float: right; margin: -4px -6px 0 8px; width: 26px; height: 26px; border: 0; border-radius: 50%; background: #e3e8ee; font-size: 17px; line-height: 1; padding: 0; }
 .pins { margin: 8px 0; display: flex; flex-direction: column; gap: 5px; }

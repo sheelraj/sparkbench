@@ -10,7 +10,7 @@
 
   /* ---------- saved state ---------- */
   const KEY = 'sparkbench.v1';
-  let store = { mode: 'mission', mi: 0, done: {}, frees: {}, board: 'uno', lastMi: {}, m: {}, editor: 'blocks' };
+  let store = { mode: 'mission', mi: 0, done: {}, frees: {}, board: null, lastMi: {}, m: {}, editor: 'blocks' }; // board: worked out below when the save does not name one
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (raw && raw.m && typeof raw.mi === 'number') store = Object.assign(store, raw);
@@ -52,7 +52,12 @@
     if (!w.got || typeof w.got !== 'object') w.got = {};
     const b = w.bench;
     b.parts = b.parts.filter((p) => p && SB.PARTS[p.type] && typeof p.x === 'number' && typeof p.y === 'number');
-    b.parts.forEach((p) => { if (!p.input || typeof p.input !== 'object') p.input = {}; if (p.input.pressed) p.input.pressed = false; });
+    b.parts.forEach((p) => { // every control a part has gets a sensible value, whatever was saved
+      const saved = p.input && typeof p.input === 'object' ? p.input : {}, fresh = SB.PARTS[p.type].input || {};
+      p.input = Object.assign({}, saved);
+      Object.keys(fresh).forEach((k) => { if (typeof saved[k] !== typeof fresh[k] || Number.isNaN(saved[k])) p.input[k] = fresh[k]; });
+      if (p.input.pressed) p.input.pressed = false;
+    });
     b.wires = b.wires.filter((x) => {
       const leg = (id, term) => { const p = b.parts.find((p) => p.id === id); return !!p && SB.PARTS[p.type].terms.some((t) => t.id === term); };
       return !!x && leg(x.part, x.term) && (x.to ? leg(x.to.part, x.to.term) : !!SB.PINS[x.pin]);
@@ -178,7 +183,7 @@
     const pt = svg.createSVGPoint();
     pt.x = e.clientX; pt.y = e.clientY;
     const m = svg.getScreenCTM();
-    return m ? pt.matrixTransform(m.inverse()) : { x: 0, y: 0 };
+    return m ? pt.matrixTransform(m.inverse()) : { x: 0, y: 0 }; // untestable: Chrome, which runs the tests, always has a matrix; Firefox has none while the bench is hidden
   }
   const endOf = (el) => (el.dataset.act === 'term' ? { kind: 'term', part: el.dataset.part, term: el.dataset.term } : { kind: 'pin', pin: el.dataset.pin });
   /* a wire can run from a leg to a board pin, or from a leg to a different leg */
@@ -200,7 +205,7 @@
   function applySlider(pt) {
     const g = gesture, p = ws().bench.parts.find((p) => p.id === g.part);
     if (!p) return;
-    p.input[g.key || 'value'] = Math.round(g.min + clamp((pt.x - p.x - g.x0) / (g.x1 - g.x0), 0, 1) * (g.max - g.min));
+    p.input[g.key] = Math.round(g.min + clamp((pt.x - p.x - g.x0) / (g.x1 - g.x0), 0, 1) * (g.max - g.min));
     dirty();
   }
   /* dragging a joystick: the stick follows the pointer, inside its round travel */
@@ -251,8 +256,7 @@
     } else if (act === 'delpart' && part) {
       bench.parts = bench.parts.filter((p) => p !== part);
       bench.wires = bench.wires.filter((w) => w.part !== part.id && !(w.to && w.to.part === part.id));
-      if (infoPart === part.id) { infoPart = null; showTour(); }
-      pending = null; benchChanged();
+      pending = null; benchChanged(); // (an open i card was already put away by this click)
       if (part.type === 'oled') renderProgram();
     } else if (act === 'part' && part) { pending = null; gesture = { type: 'move', part: part.id, dx: pt.x - part.x, dy: pt.y - part.y }; }
     dirty();
@@ -331,7 +335,7 @@
   /* One card serves both the board guide and the i button on a part. */
   function showTour() {
     const p = infoPart && ws().bench.parts.find((p) => p.id === infoPart);
-    if (infoPart && !p) infoPart = null;
+    if (infoPart && !p) infoPart = null; // untestable: every way of removing a part closes its card first
     tourCard.hidden = !tourOn && !p;
     tourCard.classList.toggle('wide', !!p);
     // keep the card off the part it is describing: it goes to the opposite corner of the bench
@@ -529,7 +533,7 @@
   }
   function onBlkMove(e) {
     const d = drag;
-    if (!d) return;
+    if (!d) return; // untestable: this only listens while a drag is under way
     if (!d.started) {
       if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 6) return;
       d.started = true;
@@ -546,7 +550,7 @@
     const under = document.elementFromPoint(e.clientX, e.clientY);
     let stack = under && under.closest('.stack');
     if (!stack && under && under.closest('#program')) stack = $('.stack.root', progEl);
-    if (stack && !progEl.contains(stack)) stack = null;
+    if (stack && !progEl.contains(stack)) stack = null; // untestable: block gaps only exist inside the program today
     dropLine.remove();
     d.target = null;
     if (stack) {
@@ -571,7 +575,7 @@
   function onBlkUp() {
     const d = drag;
     endDrag();
-    if (!d) return;
+    if (!d) return; // untestable: this only listens while a drag is under way
     if (!d.started) {
       if (d.type) { // a plain click on the palette adds the block at the end
         ws().program.push(SB.B(d.type));
@@ -641,7 +645,7 @@
     const lines = edText.value.split('\n');
     edHl.innerHTML = lines.map((t, i) => `<div class="l${pyErr && pyErr.line === i + 1 ? ' err' : ''}">${hl(t) || '&#8203;'}</div>`).join('');
     edGut.textContent = lines.map((_, i) => i + 1).join('\n');
-    activeEls = activeEls.filter((el) => el.isConnected);
+    activeEls = activeEls.filter((el) => el.isConnected); // untestable: typing stops the program, so nothing is lit when this runs
   }
   function applyPy(text) { // read the Python; when it makes sense, rebuild the blocks from it
     const w = ws(), r = SB.parsePy(text);
@@ -883,14 +887,14 @@
   let pbDrag = null;
   function pbMove(e) {
     const g = pbDrag;
-    if (!g) return;
+    if (!g) return; // untestable: this only listens while a drag is under way
     if (!g.ghost) {
       if (Math.hypot(e.clientX - g.x0, e.clientY - g.y0) < 6) return;
       g.ghost = g.item.querySelector('svg').cloneNode(true);
       g.ghost.setAttribute('class', 'pb-ghost');
       // draw the ghost at the size the part will have on the mat
       const m = svg.getScreenCTM(), d = SB.PARTS[g.item.dataset.type];
-      g.w = d.w * (m ? m.a : 1); g.h = d.h * (m ? m.d : 1);
+      g.w = d.w * (m ? m.a : 1); g.h = d.h * (m ? m.d : 1); // untestable: the parts bar is only on screen when the bench is, so m is always there
       g.ghost.style.width = g.w + 'px'; g.ghost.style.height = g.h + 'px';
       document.body.appendChild(g.ghost);
     }
@@ -903,7 +907,7 @@
     window.removeEventListener('pointermove', pbMove);
     window.removeEventListener('pointerup', pbUp);
     window.removeEventListener('pointercancel', pbUp);
-    if (!g) return;
+    if (!g) return; // untestable: this only listens while a drag is under way
     const { type, color } = g.item.dataset;
     if (!g.ghost) { if (e.type === 'pointerup') addPart(type, color); return; } // a plain click adds it in a free spot
     g.ghost.remove();
@@ -926,13 +930,15 @@
     if (item && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); addPart(item.dataset.type, item.dataset.color); }
   });
 
+  /* Where a new part can go without covering another: along the top row first, then the bottom row. */
   function freeSpot(def) {
-    const parts = ws().bench.parts;
-    for (let row = 0; row < 2; row++) for (let col = 0; col < 5; col++) {
-      const s = SB.slot(row, col);
-      if (!parts.some((p) => Math.abs(p.x - s.x) < 70 && Math.abs(p.y - s.y) < 60)) return s;
+    const parts = ws().bench.parts, gap = 12;
+    const clear = (x, y) => !parts.some((p) => { const d = SB.PARTS[p.type]; return x < p.x + d.w + gap && p.x < x + def.w + gap && y < p.y + d.h + gap && p.y < y + def.h + gap; });
+    for (let row = 0; row < 2; row++) {
+      const y = SB.slot(row, 0).y;
+      for (let x = SB.slot(row, 0).x; x + def.w <= SB.VIEW.w - 4; x += 8) if (clear(x, y)) return { x, y };
     }
-    return { x: 30 + Math.random() * 500, y: 30 };
+    return { x: 30 + Math.round(Math.random() * 500), y: 30 }; // the bench is full: anywhere will do
   }
   panel.addEventListener('click', (e) => {
     const t = e.target.closest('button');
@@ -1007,7 +1013,7 @@
       else if (cur !== tgt) { shown[p.id] = tgt; dirty(); }
     });
     audioTick();
-    const sig = JSON.stringify(hw.pins) + '|' + (hw.oleds ? hw.oleds[1].rev + ',' + hw.oleds[2].rev : '') + '|' + (hw.rgb || '') + '|' + JSON.stringify(hw.seg);
+    const sig = JSON.stringify(hw.pins) + '|' + hw.oleds[1].rev + ',' + hw.oleds[2].rev + '|' + (hw.rgb || '') + '|' + JSON.stringify(hw.seg);
     if (sig !== lastSig) { lastSig = sig; dirty(); }
     if (running) observeMission();
   }
