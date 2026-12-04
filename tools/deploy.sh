@@ -18,13 +18,15 @@ REMOTE_DIR="${BLUEHOST_REMOTE_DIR:-htdocs}"
 URL="${SITE_URL:-https://sparkbop.com}"
 DRY_RUN=false
 LIST_ONLY=false
+SKIP_TESTS=false
 
 usage() {
   cat <<EOF
-Usage: ./tools/deploy.sh [branch] [--dry-run] [--list] [--help]
+Usage: ./tools/deploy.sh [branch] [--dry-run] [--skip-tests] [--list] [--help]
 
 Deploys index.html, css/, and js/ from the configured Git branch to Bluehost
 without switching branches or touching uncommitted files in your workspace.
+If the target branch contains tests/test.js, tests run automatically before deploy.
 
 Configuration:
   Edit DEPLOY_BRANCH in deploy.config (currently: ${DEPLOY_BRANCH:-main})
@@ -41,6 +43,7 @@ EOF
 for arg in "$@"; do
   case "$arg" in
     --dry-run|-n) DRY_RUN=true ;;
+    --skip-tests) SKIP_TESTS=true ;;
     --list|-l) LIST_ONLY=true ;;
     --help|-h) usage; exit 0 ;;
     -*)
@@ -104,6 +107,19 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 
 # Export only production static files from the target Git ref
 git archive "$REF" index.html css js | tar -x -C "$TMP_DIR"
+
+# Run automated tests from the target branch before deploying (when present)
+if ! $SKIP_TESTS; then
+  if git cat-file -e "$REF:tests/test.js" 2>/dev/null; then
+    echo "Running automated tests for '$BRANCH' ($COMMIT_SHA)..."
+    git archive "$REF" tests/test.js | tar -x -C "$TMP_DIR"
+    node "$TMP_DIR/tests/test.js"
+    echo ""
+  else
+    echo "Note: '$BRANCH' ($COMMIT_SHA) has no tests/test.js — skipping pre-deploy tests."
+    echo ""
+  fi
+fi
 
 RSYNC_FLAGS=(-avz --delete)
 if $DRY_RUN; then
