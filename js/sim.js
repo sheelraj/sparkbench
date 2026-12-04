@@ -223,7 +223,7 @@
         if (!SB.isDigital(pin('dio'))) out.push(`${n}: the DIO leg needs a wire to ${dig}.`);
       } else if (p.type === 'oled') {
         needPower('3V3');
-        if (!board.i2c) out.push(`${n}: this board has no screen pins set up in Sparkbench yet. Use it with the ESP32-S3 board.`);
+        if (!board.i2c) out.push(`${n}: this board has no screen pins set up in SparkBop yet. Use it with the ESP32-S3 board.`);
         else {
           if (pin('scl') !== board.i2c.scl) out.push(`${n}: the SCL leg needs a wire to ${board.i2c.scl}.`);
           if (pin('sda') !== board.i2c.sda) out.push(`${n}: the SDA leg needs a wire to ${board.i2c.sda}.`);

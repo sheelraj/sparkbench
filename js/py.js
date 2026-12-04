@@ -95,7 +95,7 @@
       }
       if (/["']/.test(src)) fail(n, 'Words in quotes only work inside print("...").');
       if (/[-+*\/%]/.test(src.replace(/^-/, ''))) fail(n, 'Blocks cannot do sums yet. Use one number, one sensor reading or one variable here.');
-      fail(n, `Sparkbench does not understand “${src}” here. Use a number, a variable, read_percent(...) or distance_cm(...).`);
+      fail(n, `SparkBop does not understand “${src}” here. Use a number, a variable, read_percent(...) or distance_cm(...).`);
     }
 
     function condition(src, n) {
@@ -214,7 +214,7 @@
           decl[name] = { kind: 'rgb' };
         } else if (m[2] === 'I2C') {
           const i = SB.board.i2c;
-          if (!i) fail(n, 'This board has no screen pins set up in Sparkbench. Switch to the ESP32-S3 board to use a screen.');
+          if (!i) fail(n, 'This board has no screen pins set up in SparkBop. Switch to the ESP32-S3 board to use a screen.');
           const want = `I2C(0, scl=Pin(${SB.board.pinCode(i.scl)}), sda=Pin(${SB.board.pinCode(i.sda)}))`;
           if (rhs.replace(/\s+/g, '') !== want.replace(/\s+/g, '')) fail(n, `The screen’s two wires are set up like this: ${want}`);
           decl[name] = { kind: 'i2c' };
@@ -366,8 +366,8 @@
       if ((m = /^time\.(\w+)\(/.exec(s))) fail(n, `“time.${m[1]}” is not known here. To wait, write time.sleep(1).`);
       if (/\[|\]/.test(s)) fail(n, 'There are no blocks for lists yet.');
       if (/^return\b/.test(s)) fail(n, 'There is no block for making your own functions yet.');
-      if ((m = /^(\w+)\s*\(/.exec(s)) && !decl[m[1]]) fail(n, `Sparkbench does not know “${m[1]}(...)”. Check the spelling.`);
-      fail(n, 'Sparkbench does not understand this line. There may be no block for it yet, or a spelling mistake.');
+      if ((m = /^(\w+)\s*\(/.exec(s)) && !decl[m[1]]) fail(n, `SparkBop does not know “${m[1]}(...)”. Check the spelling.`);
+      fail(n, 'SparkBop does not understand this line. There may be no block for it yet, or a spelling mistake.');
     }
 
     if (L.length && L[0].ind > 0) fail(L[0].n, 'The first line of a program starts at the left edge, with no spaces in front.');
@@ -375,7 +375,7 @@
     if (pos < L.length) fail(L[pos].n, 'This line is not lined up with the lines above it.');
     const notes = [];
     const missing = HELPERS.filter((h) => used[h] && !defined[h]);
-    if (missing.length) notes.push(`${missing.join(', ')} ${missing.length > 1 ? 'are helpers' : 'is a helper'} that Sparkbench knows. A real board needs ${missing.length > 1 ? 'them' : 'it'} written out; “Tidy code” adds ${missing.length > 1 ? 'them' : 'it'}.`);
+    if (missing.length) notes.push(`${missing.join(', ')} ${missing.length > 1 ? 'are helpers' : 'is a helper'} that SparkBop knows. A real board needs ${missing.length > 1 ? 'them' : 'it'} written out; “Tidy code” adds ${missing.length > 1 ? 'them' : 'it'}.`);
     return { program, lines, notes };
   }
 })();
