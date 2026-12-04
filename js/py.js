@@ -265,9 +265,15 @@
           return mk(n, 'oled_line', { x1, y1, x2, y2, scr });
         }
         if (what === 'pixel') {
-          const q = /^(.+),\s*(.+),\s*1$/.exec(a);
-          if (!q) fail(n, `Write it like this: ${m[1]}.pixel(x, y, 1)`);
-          return mk(n, 'oled_dot', { x: value(q[1], n), y: value(q[2], n), scr });
+          const args = [];
+          let depth = 0, start = 0;
+          for (let i = 0; i < a.length; i++) {
+            if (a[i] === '(') depth++; else if (a[i] === ')') depth--;
+            else if (a[i] === ',' && !depth) { args.push(a.slice(start, i).trim()); start = i + 1; }
+          }
+          args.push(a.slice(start).trim());
+          if (args.length !== 3 || !args[0] || !args[1] || args[2] !== '1') fail(n, `Write it like this: ${m[1]}.pixel(x, y, 1)`);
+          return mk(n, 'oled_dot', { x: value(args[0], n), y: value(args[1], n), scr });
         }
         // text: "words" or str(value), then x and y
         let q;

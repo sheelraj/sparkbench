@@ -87,17 +87,18 @@
       );
     },
     /* the wheel is drawn here, not in art(), so it never spins the wrong way when the part is flipped */
-    ui(p, v, fl) {
-      const def = SB.PARTS.motor, cy = k.uiY(def, fl, 36), sp = v.speed || 0, a = v.spin || 0;
+    wheel(cy, a) {
       let spokes = '';
       for (let i = 0; i < 3; i++) spokes += `<line x1="62" y1="${cy - 20}" x2="62" y2="${cy + 20}" stroke="#dfe6ec" stroke-width="5" stroke-linecap="round" transform="rotate(${(a + i * 60).toFixed(1)} 62 ${cy})"/>`;
-      const label = Math.abs(sp) < 0.02 ? 'stopped' : (sp > 0 ? 'forward ' : 'backward ') + Math.round(Math.abs(sp) * 100) + '%';
-      return (
-        `<g pointer-events="none"><circle cx="62" cy="${cy}" r="33" fill="#17191c" stroke="#000" stroke-width="1"/><circle cx="62" cy="${cy}" r="33" fill="none" stroke="#3d424a" stroke-width="4" stroke-dasharray="5 5" transform="rotate(${a.toFixed(1)} 62 ${cy})"/>` +
+      return `<g pointer-events="none"><circle cx="62" cy="${cy}" r="33" fill="#17191c" stroke="#000" stroke-width="1"/><circle cx="62" cy="${cy}" r="33" fill="none" stroke="#3d424a" stroke-width="4" stroke-dasharray="5 5" transform="rotate(${a.toFixed(1)} 62 ${cy})"/>` +
         `<circle cx="62" cy="${cy}" r="25" fill="#f2c230" stroke="#b98a10" stroke-width="1"/>${spokes}<circle cx="62" cy="${cy}" r="6" fill="#8b95a0" stroke="#59616b" stroke-width="1"/>` +
-        `<circle cx="62" cy="${cy - 14}" r="3" fill="#e5483d" transform="rotate(${a.toFixed(1)} 62 ${cy})"/></g>` +
-        k.pill(16, k.uiY(def, fl, 84), 92) + read(62, k.uiY(def, fl, 84), label)
-      );
+        `<circle cx="62" cy="${cy - 14}" r="3" fill="#e5483d" transform="rotate(${a.toFixed(1)} 62 ${cy})"/></g>`;
+    },
+    thumb() { return this.art() + this.wheel(36, 0); },
+    ui(p, v, fl) {
+      const def = SB.PARTS.motor, cy = k.uiY(def, fl, 36), sp = v.speed || 0, a = v.spin || 0;
+      const label = Math.abs(sp) < 0.02 ? 'stopped' : (sp > 0 ? 'forward ' : 'backward ') + Math.round(Math.abs(sp) * 100) + '%';
+      return this.wheel(cy, a) + k.pill(16, k.uiY(def, fl, 84), 92) + read(62, k.uiY(def, fl, 84), label);
     },
   };
 
@@ -119,6 +120,9 @@
         `<rect x="36" y="16" width="60" height="60" rx="6" fill="url(#sbMetal)" stroke="#6b7580" stroke-width="1"/>` +
         `<circle cx="66" cy="46" r="26" fill="#0c0d0f"/><circle cx="66" cy="46" r="26" fill="none" stroke="#3d424a" stroke-width="1.5"/>`
       );
+    },
+    thumb() {
+      return this.art() + `<g pointer-events="none"><circle cx="${JOY.cx}" cy="${JOY.cy}" r="14.5" fill="url(#sbBlack)" stroke="#000" stroke-width="1"/><circle cx="${JOY.cx}" cy="${JOY.cy}" r="8" fill="none" stroke="#5a606a" stroke-width="1.2"/></g>`;
     },
     ui(p, v, fl) {
       const def = SB.PARTS.joystick, cy = k.uiY(def, fl, JOY.cy), i = p.input;
@@ -185,6 +189,7 @@
         `<rect x="18" y="12" width="116" height="58" rx="3" fill="#0a0506" stroke="#000" stroke-width="1"/>`
       );
     },
+    thumb(p) { return this.art() + this.ui(p, { on: true, text: '1234' }, false); },
     /* the digits are drawn here so they are never upside down */
     ui(p, v, fl) {
       const def = SB.PARTS.seg, y = fl ? def.h - 70 + 10 : 22, text = String(v.text == null ? '' : v.text).padStart(4, ' ').slice(-4);

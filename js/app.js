@@ -253,6 +253,7 @@
       bench.wires = bench.wires.filter((w) => w.part !== part.id && !(w.to && w.to.part === part.id));
       if (infoPart === part.id) { infoPart = null; showTour(); }
       pending = null; benchChanged();
+      if (part.type === 'oled') renderProgram();
     } else if (act === 'part' && part) { pending = null; gesture = { type: 'move', part: part.id, dx: pt.x - part.x, dy: pt.y - part.y }; }
     dirty();
   });
@@ -876,7 +877,7 @@
    partsBar.innerHTML = '<p class="pb-title">Parts</p><p class="pb-tip">drag onto the mat</p>' + drawer().map(([type, label, color]) => {
     const d = SB.PARTS[type], p = SB.makePart(type, 'thumb', { x: 0, y: 0 }, color ? { color } : {});
     return `<button type="button" class="pb-item" data-type="${type}"${color ? ` data-color="${color}"` : ''} title="Drag ${esc(label)} onto the mat">` +
-      `<svg viewBox="-2 -2 ${d.w + 4} ${d.h + 4}" aria-hidden="true">${d.art(p, {})}</svg><span>${esc(label)}</span></button>`;
+      `<svg viewBox="-2 -2 ${d.w + 4} ${d.h + 4}" aria-hidden="true">${d.thumb ? d.thumb(p) : d.art(p, {})}</svg><span>${esc(label)}</span></button>`;
    }).join('');
   }
   let pbDrag = null;
@@ -976,6 +977,7 @@
     SB.useBoard(curBoard());
     repair(ws());
     boardSel.value = SB.board.id;
+    svg.setAttribute('aria-label', `Workbench with ${SB.board.name} board and parts`);
     if (store.mode === 'mission') store.lastMi[SB.board.id] = store.mi;
     renderPalette(); renderPartsBar();
     pending = null; gesture = null; infoPart = null; tourKey = null; showTour();

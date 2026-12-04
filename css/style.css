@@ -282,7 +282,7 @@ body.max-bench.mode-free .tour-card { left: 130px; }
   box-shadow: inset 0 -2px 0 rgba(0,0,0,.2);
 }
 .cat-ctrl { --c: #a66d00; } .cat-out { --c: #d1432c; } .cat-sound { --c: #b33a84; }
-.cat-screen { --c: #0e7396; } .cat-move { --c: #157c77; } .cat-say { --c: #4c54bd; } .cat-var { --c: #586674; }
+.cat-screen { --c: #0e7396; } .cat-digits { --c: #7340a8; } .cat-move { --c: #157c77; } .cat-say { --c: #4c54bd; } .cat-var { --c: #586674; }
 
 .blk { background: var(--c); color: #fff; border-radius: 11px; margin-bottom: 6px; box-shadow: inset 0 -2px 0 rgba(0,0,0,.2); width: fit-content; min-width: 190px; max-width: 100%; }
 .blk-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 7px 8px 7px 11px; font-weight: 700; font-size: 14px; cursor: grab; touch-action: none; border-radius: 11px; }
