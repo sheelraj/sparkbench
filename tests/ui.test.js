@@ -711,13 +711,15 @@ const until = (fn, arg, ms) => page.waitForFunction(fn, arg, { timeout: ms || 50
   await test('Missions: “Show me the answer” then Run completes every mission on both boards', async () => {
     await open();
     const total = await ev(() => SB.MISSIONS.length);
-    assert.strictEqual(total, 15);
+    assert.strictEqual(total, 19);
     const set = (id, key, value) => ev(([i, k, v]) => { const p = SB.app.ws().bench.parts.find((x) => x.id === i); if (p) p.input[k] = v; }, [id, key, value]);
     // what a learner does with their hands while each program runs
     const hands = {
       doorbell: [['btn', 'pressed', true, 700], ['btn', 'pressed', false, 700]], dimmer: [['knob', 'value', 5, 600], ['knob', 'value', 95, 600]], night: [['light', 'value', 10, 700], ['light', 'value', 90, 700]],
       parking: [['dist', 'value', 10, 700], ['dist', 'value', 60, 700]], gate: [['motion', 'pressed', true, 900], ['motion', 'pressed', false, 900]],
       e_meter: [['knob', 'value', 2, 600], ['knob', 'value', 98, 600]], e_daynight: [['light', 'value', 10, 700], ['light', 'value', 90, 700]],
+      thermo: [['dht', 'temp', 2, 2400], ['dht', 'temp', 40, 2400]], fan: [['dht', 'temp', 40, 700], ['dht', 'temp', 15, 700]],
+      e_stick: [['joy', 'pressed', false, 100], ['joy', 'x', 92, 500], ['joy', 'x', 50, 500], ['joy', 'pressed', true, 500]],
     };
     for (let i = 0; i < total; i++) {
       const m = await ev((n) => ({ id: SB.MISSIONS[n].id, board: SB.MISSIONS[n].board || 'uno', title: SB.MISSIONS[n].title }), i);
@@ -738,15 +740,43 @@ const until = (fn, arg, ms) => page.waitForFunction(fn, arg, { timeout: ms || 50
       assert.strictEqual(await count('#panel .done-box'), 1); assert(await ev((n) => document.querySelector(`#panel .chip[data-go="${n}"]`).classList.contains('done'), i), 'its circle turns green');
       await page.click('#runBtn');
     }
-    assert.strictEqual(Object.keys((await store()).done).length, 15);
+    assert.strictEqual(Object.keys((await store()).done).length, 19);
     assert.strictEqual(await text('#panel .done-box .btn'), 'Try Free build', 'after the last mission there is nowhere further to go');
     await page.click('#panel .done-box .btn'); assert.strictEqual((await store()).mode, 'free');
+  });
+
+  await test('Missions: “Next mission” goes down each board’s own list, whatever order the missions were added in', async () => {
+    await open();
+    // finish a mission the quick way: take the answer, then say what a run would have seen
+    const finish = async (i, got) => {
+      await ev((n) => document.querySelector(`#panel .chip[data-go="${n}"]`).click(), i);
+      await page.click('#panel [data-do="answer"]');
+      await ev((g) => { Object.assign(SB.app.ws().got, g); }, got); await page.click('#modeMission'); await frame();
+      assert.strictEqual(await count('#panel .done-box'), 1, `mission ${i} is complete`);
+    };
+    await finish(7, { open: true, closed: true }); // Robot gate was the last UNO mission when there were 15
+    assert.strictEqual(await text('#panel .done-box .btn'), 'Next mission'); await page.click('#panel .done-box .btn');
+    assert.strictEqual((await store()).mi, 15, 'the UNO missions added later come straight after it');
+    assert.strictEqual(await text('#panel h2'), 'Colour mixer'); assert.strictEqual(await text('#panel .eyebrow'), 'UNO-style mission 9 of 11');
+    assert.deepStrictEqual(await ev(() => [...document.querySelectorAll('#panel .chip')].map((c) => Number(c.dataset.go))), [0, 1, 2, 3, 4, 5, 6, 7, 15, 16, 17]);
+    await finish(17, { hot: true, cool: true }); // Cooling fan, now the last UNO mission
+    await page.click('#panel .done-box .btn');
+    let s = await store();
+    assert.deepStrictEqual([s.mi, s.board], [8, 'esp32'], 'after the last UNO mission comes the first ESP32 one'); assert.strictEqual(await page.inputValue('#boardSel'), 'esp32');
+    await finish(14, { twin: true });
+    await page.click('#panel .done-box .btn');
+    assert.strictEqual((await store()).mi, 18); assert.strictEqual(await text('#panel h2'), 'Stick signals'); assert.strictEqual(await text('#panel .eyebrow'), 'ESP32-S3 mission 8 of 8');
+    await finish(18, { three: true });
+    assert.strictEqual(await text('#panel .done-box .btn'), 'Try Free build', 'the last ESP32 mission is the end of the road');
+    // a save from before the new missions opens where it was left: the first 15 have not moved
+    await open({ m: {}, mi: 12, mode: 'mission', board: 'esp32', lastMi: { uno: 5, esp32: 12 }, done: {} });
+    assert.strictEqual(await text('#panel h2'), 'Knob meter'); await page.selectOption('#boardSel', 'uno'); assert.strictEqual(await text('#panel h2'), 'Night light');
   });
 
   await test('Missions: moving between them, starting over, and the “Still needed” notes', async () => {
     await open();
     await page.click('#panel .chip[data-go="2"]');
-    assert.strictEqual(await text('#panel h2'), 'Traffic light'); assert.strictEqual(await text('#panel .eyebrow'), 'UNO-style mission 3 of 8'); assert.strictEqual(await count('#panel .chip.cur'), 1);
+    assert.strictEqual(await text('#panel h2'), 'Traffic light'); assert.strictEqual(await text('#panel .eyebrow'), 'UNO-style mission 3 of 11'); assert.strictEqual(await count('#panel .chip.cur'), 1);
     assert.strictEqual((await parts()).length, 3, 'each mission brings its own parts'); assert.strictEqual(await count('[data-act="delpart"]'), 0, 'which cannot be removed');
     assert.strictEqual(await count('#panel .step details'), 5); assert.deepStrictEqual(await needs(), [], 'no notes before there is a program');
     await page.click('#panel .step details summary'); assert(await ev(() => document.querySelector('#panel .step details').open), 'a hint opens');
@@ -785,7 +815,7 @@ const until = (fn, arg, ms) => page.waitForFunction(fn, arg, { timeout: ms || 50
     await page.selectOption('#boardSel', 'esp32');
     let s = await store();
     assert.deepStrictEqual([s.board, s.mi, s.mode], ['esp32', 8, 'mission'], 'the first ESP32 mission');
-    assert.strictEqual(await text('#panel .eyebrow'), 'ESP32-S3 mission 1 of 7'); assert.strictEqual(await count('#panel .chip'), 7);
+    assert.strictEqual(await text('#panel .eyebrow'), 'ESP32-S3 mission 1 of 8'); assert.strictEqual(await count('#panel .chip'), 8);
     assert.strictEqual(await count('#palette .pal-item[data-type="rgb"]'), 1); assert(await count('#palette .pal-item[data-type^="oled_"]') >= 6);
     assert(/ESP32/.test(await page.getAttribute('#bench', 'aria-label'))); assert(await count(PIN('GPIO4')) === 1 && await count(PIN('D8')) === 0);
     await page.click('#panel .chip[data-go="10"]');
@@ -945,7 +975,7 @@ const until = (fn, arg, ms) => page.waitForFunction(fn, arg, { timeout: ms || 50
     await open(null, '"just a string"'); await boots('the wrong kind of thing'); assert.strictEqual((await store()).board, 'uno');
     await open({ mi: 3 }); await boots('missing its missions'); assert.strictEqual((await store()).mi, 0, 'a save without its main part is ignored');
     await open({ m: {}, mi: 99, mode: 'mission', editor: 'word', frees: 'no', lastMi: 'no', done: {} }); await boots('nonsense values');
-    let s = await store(); assert.deepStrictEqual([s.mi, s.editor, s.frees, s.board], [14, 'blocks', {}, 'esp32'], 'the mission number is brought back in range, and the board follows the mission');
+    let s = await store(); assert.deepStrictEqual([s.mi, s.editor, s.frees, s.board], [18, 'blocks', {}, 'esp32'], 'the mission number is brought back in range, and the board follows the mission');
     await open({ m: {}, mi: -5, mode: 'mission', done: {} }); assert.strictEqual((await store()).mi, 0);
     // from before there were two boards: one free bench, and no board named
     await open({ m: {}, mi: 2, mode: 'free', done: { blink: true }, free: { bench: { parts: [{ id: 'a', type: 'led', x: 20, y: 18, color: 'red', input: {} }], wires: [{ part: 'a', term: 'a', pin: 'D8' }] }, program: [], got: {} }, power: { usb: true } });

@@ -16,7 +16,7 @@ A browser app where kids wire up a microcontroller board, program it with drag-a
 - **Blocks or Python** – tabs on the program area. In Python mode kids type MicroPython in an editor and the blocks rebuild themselves to match. It understands the same vocabulary the blocks have; a line with no matching block, or a mistake such as a missing colon, gets a plain-words message naming the line. “Tidy code” rewrites the code neatly from the blocks.
 - **Live MicroPython** – the code for the blocks updates as they change. While the program runs, the current block and its line of code light up together.
 - **Bench check** – pressing Run first checks the wiring and explains, in plain words, what is wrong (for example an LED that is in backwards).
-- **15 guided missions** – eight on the UNO-style board (Blink, First wire, Traffic light, Doorbell, Dimmer knob, Night light, Parking sensor, Robot gate) and seven on the ESP32-S3 (Meet the ESP32, Pins by number, Hello screen, Counter, Knob meter, Day or night, and the advanced Two screens, one chain). Each step ticks itself off when the wiring, the code, or the behaviour is right. An unticked coding step says what is still missing.
+- **19 guided missions** – eleven on the UNO-style board (Blink, First wire, Traffic light, Doorbell, Dimmer knob, Night light, Parking sensor, Robot gate, Colour mixer, Thermometer, Cooling fan) and eight on the ESP32-S3 (Meet the ESP32, Pins by number, Hello screen, Counter, Knob meter, Day or night, the advanced Two screens, one chain, and Stick signals). Each step ticks itself off when the wiring, the code, or the behaviour is right. An unticked coding step says what is still missing.
 - **Free build** – an open bench with a parts drawer.
 - **Take a tour** – the round **?** button in the top bar walks through each area of the page, one spotlight at a time.
 - **Part info** – every part has its own **i** button. It explains what the part does, what each leg is for, and whether it deals in analog or digital signals.
@@ -62,7 +62,7 @@ Add an entry to `SB.BOARDS` (see the notes at the top of `js/parts.js`, and `js/
 
 ### Adding a mission
 
-Add an object to `SB.MISSIONS` in `js/missions.js`: the parts and where they sit, the correct wiring, a list of steps (each with a `check` function), an `observe` function that watches the running circuit, and a `solution`.
+Add an object to `SB.MISSIONS` in `js/missions.js`: the parts and where they sit, the correct wiring, a list of steps (each with a `check` function), an `observe` function that watches the running circuit, and a `solution`. Always add it at the **end** of the list, whatever its board: a learner's save remembers a mission by its place in that list, and the app sorts missions by board when it shows them.
 
 ### Adding a block
 
@@ -78,7 +78,7 @@ Two suites check the app. Run both before you deploy.
 
 | Command | What it checks | Needs |
 |---|---|---|
-| `node tests/test.js` | The logic, with no browser: boards, parts, blocks, the MicroPython generator and reader, the simulator, the bench check and all 15 missions | Node only |
+| `node tests/test.js` | The logic, with no browser: boards, parts, blocks, the MicroPython generator and reader, the simulator, the bench check and every mission | Node only |
 | `node tests/ui.test.js` | The page itself in a real browser: clicking, dragging, wiring, typing Python, running, sound, saving and reloading | Playwright (see below) |
 | `node tests/coverage.js` | How much of `js/` the first suite runs. Add `--detail` to list code that never ran, `--min=100` to fail below 100% | Node only |
 | `node tests/ui.test.js --coverage` | The same for the browser suite. `--min=100` fails if `js/app.js` is not fully covered; `--only=wire` runs just the tests with "wire" in their name | Playwright |

@@ -21,6 +21,9 @@
   if (store.free) { store.frees.uno = store.frees.uno || store.free; delete store.free; } // from before there were two boards
   /* One board is chosen for the whole app (the dropdown in the top bar). The current mission always belongs to it. */
   const boardOf = (i) => (SB.MISSIONS[i] && SB.MISSIONS[i].board) || 'uno';
+  /* The order missions are played in: board by board. A save remembers a mission by its place in SB.MISSIONS, so
+     new missions are added at the end of that list, and this is what puts each one with its own board. */
+  const playOrder = Object.keys(SB.BOARDS).flatMap((id) => SB.MISSIONS.map((x, i) => i).filter((i) => boardOf(i) === id));
   if (!store.lastMi || typeof store.lastMi !== 'object') store.lastMi = {};
   if (!SB.BOARDS[store.board]) store.board = store.mode === 'free' && SB.BOARDS[store.freeBoard] ? store.freeBoard : boardOf(store.mi);
   delete store.freeBoard;
@@ -855,7 +858,7 @@
     }
     if (complete !== lastDone) {
       lastDone = complete;
-      const box = $('#doneBox', panel), last = store.mi === SB.MISSIONS.length - 1;
+      const box = $('#doneBox', panel), last = store.mi === playOrder[playOrder.length - 1];
       if (box) box.innerHTML = complete
         ? `<div class="done-box"><span>Mission complete.</span>${last ? '<button type="button" class="btn" data-do="free">Try Free build</button>' : '<button type="button" class="btn" data-do="next">Next mission</button>'}</div>`
         : '';
@@ -947,7 +950,7 @@
     if (t.dataset.add) return addPart(t.dataset.add, t.dataset.color);
     const m = mission(), w = ws();
     switch (t.dataset.do) {
-      case 'next': return goMission(store.mi + 1);
+      case 'next': return goMission(playOrder[playOrder.indexOf(store.mi) + 1]);
       case 'free': return setMode('free');
       case 'restart': stop(); delete store.m[m.id]; return renderAll();
       case 'answer':

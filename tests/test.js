@@ -212,7 +212,7 @@ const finished = (async () => {
     assert(/special pin/i.test(r.msg));
   });
 
-  /* ---- 6. All 15 guided missions: wiring, steps, Python round-trip & live simulation ---- */
+  /* ---- 6. Every guided mission: wiring, steps, Python round-trip & live simulation ---- */
   for (const m of SB.MISSIONS) {
     await test(`Mission [${m.board || 'uno'}] "${m.id}" (${m.title}): solution, round-trip & simulation`, async () => {
       SB.useBoard(m.board || 'uno');
@@ -259,6 +259,9 @@ const finished = (async () => {
         else if (m.id === 'night' || m.id === 'e_daynight') part('light').input.value = tick < 15 ? 10 : 90;
         else if (m.id === 'parking') part('dist').input.value = tick < 15 ? 10 : 60;
         else if (m.id === 'gate') part('motion').input.pressed = tick >= 5 && tick < 20;
+        else if (m.id === 'thermo') part('dht').input.temp = tick < 15 ? 2 : 40;
+        else if (m.id === 'fan') part('dht').input.temp = tick < 15 ? 40 : 15;
+        else if (m.id === 'e_stick') { part('joy').input.x = tick >= 8 && tick < 16 ? 92 : 50; part('joy').input.pressed = tick >= 24; }
 
         if (m.observe) {
           m.observe({
@@ -905,8 +908,11 @@ const finished = (async () => {
       }
       SB.flat(m.solution()).forEach((b) => assert(SB.blockOnBoard(b.type), `${m.id}: the answer uses ${b.type}, which this board does not have`));
     }
-    assert.strictEqual(SB.MISSIONS.filter((m) => (m.board || 'uno') === 'uno').length, 8);
-    assert.strictEqual(SB.MISSIONS.filter((m) => m.board === 'esp32').length, 7);
+    assert.strictEqual(SB.MISSIONS.filter((m) => (m.board || 'uno') === 'uno').length, 11);
+    assert.strictEqual(SB.MISSIONS.filter((m) => m.board === 'esp32').length, 8);
+    // a save remembers a mission by its place in the list, so the first 15 must never move: new ones go at the end
+    same(SB.MISSIONS.slice(0, 15).map((m) => m.id), ['blink', 'wire', 'traffic', 'doorbell', 'dimmer', 'night', 'parking', 'gate', 'e_light', 'e_blink', 'e_hello', 'e_count', 'e_meter', 'e_daynight', 'e_twin']);
+    same(SB.MISSIONS.slice(15).map((m) => m.id), ['mood', 'thermo', 'fan', 'e_stick']);
   });
 
   await test('Missions: what each one notices while the circuit runs', () => {
@@ -942,6 +948,112 @@ const finished = (async () => {
     // two screens: updating a screen before writing on it is called out
     const twin = M('e_twin'), early = [SB.B('oled_show'), SB.B('oled_text', { text: 'a' }), SB.B('oled_text', { text: 'b', scr: '2' }), SB.B('oled_show', { scr: '2' })];
     assert(/Move the “update the screen” block for screen 1/.test(twin.steps.find((s) => s.need).need({ bench: wiredBench(twin), program: early, got: {}, power: true })));
+  });
+
+  await test('Missions for the newer parts: every “Still needed” note, in the order a learner would meet them', () => {
+    const M = (id) => SB.MISSIONS.find((m) => m.id === id), B = SB.B;
+    const need = (id, program) => { const m = M(id); return m.steps.find((s) => s.need).need({ bench: wiredBench(m), program, got: {}, power: true }); };
+    const on = (pin) => B('pin_on', { pin, state: 'on' }), off = (pin) => B('pin_on', { pin, state: 'off' }), loop = (...body) => B('forever', {}, body);
+    SB.useBoard('uno');
+    // colour mixer
+    assert(/Add a “repeat forever” block/.test(need('mood', [on('D9')])));
+    assert(/“turn pin D9 ON” block is outside the loop/.test(need('mood', [on('D9'), loop()])));
+    assert(/The green light \(pin D10\) is never turned ON/.test(need('mood', [loop(on('D9'))])));
+    assert(/The blue light \(pin D11\) is never turned ON/.test(need('mood', [loop(on('D9'), on('D10'))])));
+    assert(/Nothing is ever turned OFF/.test(need('mood', [loop(on('D9'), on('D10'), on('D11'), B('wait'), B('wait'))])));
+    assert(/Nothing is ever turned OFF/.test(need('mood', [loop(on('D9'), on('D10'), on('D11'), off('D13'))])), 'switching off some other pin does not count');
+    assert(/two in total\. You have 1\./.test(need('mood', [loop(on('D9'), on('D10'), on('D11'), off('D9'), B('wait'))])));
+    assert.strictEqual(need('mood', M('mood').solution()), null);
+    // thermometer
+    const reads = (pin, extra) => B('seg_number', Object.assign({ value: { k: 'temp', pin } }, extra));
+    assert(/Add a “repeat forever” block/.test(need('thermo', [])));
+    assert(/Add a “show a number” block/.test(need('thermo', [loop()])));
+    assert(/change the value to “temperature/.test(need('thermo', [loop(B('seg_number'))])), 'a fresh block shows the variable count');
+    assert(/temperature’s pin to D4/.test(need('thermo', [loop(reads('D5'))])));
+    assert(/CLK D7 and DIO D12/.test(need('thermo', [loop(reads('D4', { clk: 'D8' }))])));
+    assert(/CLK D7 and DIO D12/.test(need('thermo', [loop(reads('D4', { dio: 'D8' }))])));
+    assert(/Put “show a number” inside “repeat forever”/.test(need('thermo', [loop(), reads('D4')])));
+    assert(/“wait” of 2 seconds/.test(need('thermo', [loop(reads('D4'))])));
+    assert.strictEqual(need('thermo', M('thermo').solution()), null);
+    // cooling fan
+    const hot = { k: 'cmp', a: { k: 'temp', pin: 'D4' }, op: '>', b: { k: 'num', v: 28 } };
+    assert(/Add an “if … else” block/.test(need('fan', [])));
+    assert(/Set the question in the “if” block to “compare”, with “temperature \(°C\) on” D4/.test(need('fan', [loop(B('if'))])));
+    assert(/Set the question/.test(need('fan', [loop(B('if', { cond: Object.assign({}, hot, { a: { k: 'temp', pin: 'D5' } }) }))])), 'the sensor is on D4');
+    assert(/inside “repeat forever”/.test(need('fan', [B('if', { cond: hot })])));
+    assert(/Add “spin motor” in the top gap/.test(need('fan', [loop(B('if', { cond: hot }))])));
+    assert(/Add “spin motor” in the top gap/.test(need('fan', [loop(B('if', { cond: hot }, [B('motor', { a: 'D5', b: 'D6' })]))])), 'a motor block on other pins is not this motor');
+    assert(/Add “stop motor” in the else gap/.test(need('fan', [loop(B('if', { cond: hot }, [B('motor')]))])));
+    assert(/Add “stop motor” in the else gap/.test(need('fan', [loop(B('if', { cond: hot }, [B('motor')], [B('motor_stop', { a: 'D5' })]))])));
+    assert.strictEqual(need('fan', M('fan').solution()), null);
+    // stick signals
+    SB.useBoard('esp32');
+    const press = { k: 'button', pin: 'GPIO15' }, tilt = { k: 'cmp', a: { k: 'joy', pin: 'GPIO1' }, op: '>', b: { k: 'num', v: 60 } }, light = (color) => B('rgb', { color });
+    assert(/Add a “repeat forever” block/.test(need('e_stick', [])));
+    assert(/question to “button pressed on” GPIO15/.test(need('e_stick', [loop()])));
+    assert(/question to “button pressed on” GPIO15/.test(need('e_stick', [loop(B('if', { cond: { k: 'button', pin: 'GPIO16' } }))])));
+    assert(/second “if … else” block inside the else gap/.test(need('e_stick', [loop(B('if', { cond: press }))])));
+    assert(/second “if … else” block/.test(need('e_stick', [loop(B('if', { cond: press }, [], [B('if', { cond: Object.assign({}, tilt, { a: { k: 'joy', pin: 'GPIO2' } }) })]))])), 'the X leg is on GPIO1');
+    assert(/Put both “if … else” blocks inside/.test(need('e_stick', [loop(), B('if', { cond: press }, [], [B('if', { cond: tilt })])])));
+    assert(/Put both “if … else” blocks inside/.test(need('e_stick', [loop(B('if', { cond: press })), B('if', { cond: tilt })])), 'one inside the loop and one outside');
+    assert(/Colours so far: 0\./.test(need('e_stick', [loop(B('if', { cond: press }, [], [B('if', { cond: tilt })]))])));
+    assert(/Colours so far: 2\./.test(need('e_stick', [loop(B('if', { cond: press }, [light('white')], [B('if', { cond: tilt }, [light('red')], [light('off')])]))])), 'off is not a colour');
+    assert(/Colours so far: 2\./.test(need('e_stick', [loop(B('if', { cond: press }, [light('white')], [B('if', { cond: tilt }, [light('red')], [light('red')])]))])), 'the same colour twice is one colour');
+    assert.strictEqual(need('e_stick', M('e_stick').solution()), null);
+  });
+
+  await test('Missions for the newer parts: what each one notices while the circuit runs', () => {
+    const M = (id) => SB.MISSIONS.find((m) => m.id === id);
+    const start = (id) => {
+      const m = M(id); SB.useBoard(m.board || 'uno');
+      const bench = wiredBench(m), hw = new SB.Hardware(() => bench); hw.powered = true;
+      const part = (pid) => bench.parts.find((p) => p.id === pid) || { input: {}, id: pid, type: 'none' };
+      const o = { bench, hw, mem: {}, got: {}, t: 0, part };
+      return { m, hw, o, part, look: (t) => { if (t != null) o.t = t; m.observe(o); return o.got; } };
+    };
+    // colour mixer: a mix is two or more colours together, for long enough to see, and it takes two different mixes
+    let s = start('mood');
+    const lit = (pins, t) => { ['D9', 'D10', 'D11'].forEach((p) => s.hw.write(p, pins.includes(p))); return s.look(t); };
+    lit(['D9'], 0); same(lit(['D9'], 500), {}, 'one colour on its own is not a mix');
+    lit(['D9', 'D10'], 600); same(lit(['D9', 'D10'], 650), {}, 'a flash too short to see does not count');
+    lit(['D9', 'D11'], 700); same(lit(['D9', 'D11'], 900), {}, 'one mix is not two');
+    lit(['D9', 'D11'], 1500); same(lit([], 1600), {}, 'the same mix again is still one');
+    lit(['D9', 'D10', 'D11'], 1700); assert.strictEqual(lit(['D9', 'D10', 'D11'], 1900).mixes, true, 'white counts as a mix too');
+    s = start('mood'); s.o.bench.wires = s.o.bench.wires.filter((w) => w.term !== 'gnd');
+    lit(['D9', 'D10'], 0); lit(['D9', 'D10'], 500); lit(['D9', 'D11'], 600); same(lit(['D9', 'D11'], 1100), {}, 'with no way back to GND nothing lights');
+    // thermometer: the display has to show what the sensor reads, at a cold reading and at a hot one
+    s = start('thermo');
+    const dht = s.part('dht'), show = (n) => { s.hw.segShow('D7', 'D12', n); return s.look(); };
+    dht.input.temp = 2; same(s.look(), {}, 'nothing on the display yet');
+    same(show(''), {}, 'a cleared display is not a reading of 0');
+    dht.input.temp = 0; same(show(''), {}, 'even when it really is 0 degrees');
+    dht.input.temp = 2; same(show(22), {}, 'an old number is not the reading');
+    same(show(2), { cold: true });
+    dht.input.temp = 22; same(show(22), { cold: true }, 'room temperature is neither');
+    dht.input.temp = 40.4; same(s.look(), { cold: true }, 'the display has not caught up');
+    same(show(40), { cold: true, hot: true });
+    s = start('thermo'); s.hw.powered = false; s.part('dht').input.temp = 2; s.hw.segShow('D7', 'D12', 2); same(s.look(), {}, 'a board with no power shows nothing');
+    s = start('thermo'); s.o.bench.parts = []; same(s.look(), {}, 'parts taken away mid-run');
+    // cooling fan: spinning while hot, then stopped once cool, in that order
+    s = start('fan');
+    const air = s.part('dht'), spin = (pct) => { s.hw.pwm('D10', pct); s.hw.pwm('D11', 0); return s.look(); };
+    air.input.temp = 15; same(spin(0), {}, 'cool and still, before it was ever hot, is not the goal');
+    air.input.temp = 40; same(spin(0), {}, 'hot, but the fan has not started');
+    air.input.temp = 30; same(spin(80), {}, 'warm is not hot enough to count');
+    air.input.temp = 40; same(spin(80), { hot: true });
+    air.input.temp = 15; same(spin(80), { hot: true }, 'cool, but still spinning');
+    same(spin(0), { hot: true, cool: true });
+    s = start('fan'); s.part('dht').input.temp = 40; s.hw.pwm('D11', 80); assert.strictEqual(s.look().hot, true, 'backward is still a fan');
+    s = start('fan'); s.o.bench.parts = []; same(s.look(), {});
+    // stick signals: three different colours for pressed, pushed right and left alone
+    s = start('e_stick');
+    const joy = s.part('joy'), glow = (r, g, b) => { s.hw.setRgb(r, g, b); return s.look(); };
+    same(s.look(), {}, 'the light has never been set'); same(glow(0, 0, 0), {}, 'off is not a colour');
+    same(glow(0, 0, 50), {});
+    joy.input.x = 70; same(glow(50, 0, 0), {}, 'half way is neither right nor rest');
+    joy.input.x = 95; same(glow(50, 0, 0), {});
+    joy.input.pressed = true; same(glow(50, 0, 0), {}, 'pressed has to look different from right');
+    assert.strictEqual(glow(40, 40, 40).three, true);
   });
 
   /* ---- 15. Blocks and the MicroPython they make ---- */

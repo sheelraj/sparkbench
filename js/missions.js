@@ -14,6 +14,8 @@
   // a knob and a light sensor are read the same way, so either block counts for an analog pin
   const analog = (v, pin) => (v.k === 'knob' || v.k === 'light') && v.pin === pin;
   const usesValue = (b, k) => SB.valuesOf(b).some((v) => v.k === k);
+  /* what a part is doing right now while the program runs: a motor's speed, the text on a number display… */
+  const view = (o, id) => SB.view(o.bench, o.hw, o.part(id));
 
   /* Counts real blinks: the light has to stay on, and stay off, long enough to see. */
   function blink(mem, key, on, t) {
@@ -177,7 +179,7 @@
     },
     {
       id: 'gate', title: 'Robot gate',
-      story: 'Your last mission makes something move. When the motion sensor sees someone, a servo lifts the gate, then lowers it again.',
+      story: 'This mission makes something move. When the motion sensor sees someone, a servo lifts the gate, then lowers it again.',
       parts: [{ id: 'servo', type: 'servo', slot: [0, 2] }, { id: 'motion', type: 'motion', slot: [1, 3] }],
       wiring: [['servo', 'sig', 'D5'], ['servo', 'vcc', '5V'], ['servo', 'gnd', 'GND1'], ['motion', 'vcc', '5V'], ['motion', 'out', 'D3'], ['motion', 'gnd', 'GND2']],
       steps: [
@@ -316,6 +318,97 @@
       },
       solution: () => [B('oled_clear'), B('oled_text', { text: 'I am screen 1', x: 0, y: 24 }), B('oled_show'), B('oled_clear', { scr: '2' }), B('oled_text', { text: 'I am screen 2', x: 0, y: 24, scr: '2' }), B('oled_show', { scr: '2' })],
     },
+    /* ================= Missions added after the first 15 =================
+       A new mission always goes at the END of this list, whatever its board. A save remembers a mission by its
+       place here, so adding one in the middle would send returning learners to the wrong mission. The app shows
+       and plays missions board by board (see playOrder in app.js), so each one still lands with its own board. */
+    {
+      id: 'mood', title: 'Colour mixer',
+      story: 'An RGB LED is three tiny lights in one lens: red, green and blue. Switch on two at once and your eye sees a new colour. Every screen you have ever looked at makes its colours this way.',
+      parts: [{ id: 'rgb', type: 'rgbled', slot: [0, 2] }],
+      wiring: [['rgb', 'gnd', 'GND1'], ['rgb', 'r', 'D9'], ['rgb', 'g', 'D10'], ['rgb', 'b', 'D11']],
+      steps: [
+        { text: 'Wire the RGB LED’s – leg to GND.', hint: 'It is the longest leg. All three colours share it as their way back.', check: (c) => gnd(c, 'rgb', 'gnd') },
+        { text: 'Wire R to D9, G to D10 and B to D11.', hint: 'Each colour gets a pin of its own, so the board can switch them one at a time.', check: (c) => wire(c, 'rgb', 'r') === 'D9' && wire(c, 'rgb', 'g') === 'D10' && wire(c, 'rgb', 'b') === 'D11' },
+        { text: 'Program it: repeat forever. Turn D9 and D10 ON to make yellow, and wait. Then turn D10 OFF and D11 ON to make purple, and wait. Last, turn D9 and D11 OFF.', hint: 'Red and green together look yellow. Red and blue together look purple. That is eight blocks inside the loop: six “turn pin” blocks and two waits.', check: (c) => !moodNeed(c) },
+        { text: 'Press Run and watch for two different mixed colours.', hint: 'Only ever white? Then a colour is not being turned OFF before the next mix.', check: (c) => c.got.mixes },
+      ],
+      observe(o) {
+        // a mix is two or three colours lit together, for long enough to see
+        const v = view(o, 'rgb'), mix = ['r', 'g', 'b'].filter((k) => v[k] > 0.5).join('');
+        const s = o.mem.mix || (o.mem.mix = { now: mix, since: o.t, seen: {} });
+        if (mix !== s.now) { s.now = mix; s.since = o.t; } else if (mix.length >= 2 && o.t - s.since >= 120) s.seen[mix] = true;
+        if (Object.keys(s.seen).length >= 2) o.got.mixes = true;
+      },
+      solution: () => [B('forever', {}, [
+        B('pin_on', { pin: 'D9', state: 'on' }), B('pin_on', { pin: 'D10', state: 'on' }), B('wait', { secs: 1 }),
+        B('pin_on', { pin: 'D10', state: 'off' }), B('pin_on', { pin: 'D11', state: 'on' }), B('wait', { secs: 1 }),
+        B('pin_on', { pin: 'D9', state: 'off' }), B('pin_on', { pin: 'D11', state: 'off' }),
+      ])],
+    },
+    {
+      id: 'thermo', title: 'Thermometer',
+      story: 'Time to measure the real world. This sensor feels how warm the air is, and a number display shows the reading. A measurement is only useful once somebody can see it.',
+      parts: [{ id: 'dht', type: 'dht', slot: [0, 1] }, { id: 'disp', type: 'seg', slot: [0, 3] }],
+      wiring: [['dht', 'vcc', '5V'], ['dht', 'data', 'D4'], ['dht', 'gnd', 'GND1'], ['disp', 'clk', 'D7'], ['disp', 'dio', 'D12'], ['disp', 'vcc', '5V'], ['disp', 'gnd', 'GND1']],
+      steps: [
+        ...powerWires('dht', 'temperature sensor'),
+        { text: 'Wire the sensor’s DATA leg to D4.', hint: 'Both of its readings, temperature and humidity, travel down this one wire.', check: (c) => wire(c, 'dht', 'data') === 'D4' },
+        { text: 'Give the number display power: VCC leg to 5V, GND leg to GND.', hint: 'It can share the 5V pin with the sensor. Any GND pin will do.', check: (c) => SB.is5V(wire(c, 'disp', 'vcc')) && gnd(c, 'disp', 'gnd') },
+        { text: 'Wire the display’s CLK leg to D7 and its DIO leg to D12.', hint: 'CLK keeps the board and the display in step. DIO carries the number.', check: (c) => wire(c, 'disp', 'clk') === 'D7' && wire(c, 'disp', 'dio') === 'D12' },
+        { text: 'Program it: repeat forever, show the temperature on D4 on the display, then wait 2 seconds.', hint: 'Drag in “show a number” from the Number display group. In its value box choose “temperature (°C) on” and check the pin says D4. A real sensor needs about 2 seconds between readings.', check: (c) => !thermoNeed(c) },
+        { text: 'Press Run. Slide the temperature down to 5° or less, then up to 35° or more.', hint: 'The slider marked °C sets the temperature. The display catches up within two seconds.', check: (c) => c.got.cold && c.got.hot },
+      ],
+      observe(o) {
+        const t = Math.round(o.part('dht').input.temp), d = view(o, 'disp');
+        if (!d.on || !d.text.trim() || Number(d.text) !== t) return; // the display has to show what the sensor reads
+        if (t <= 5) o.got.cold = true;
+        if (t >= 35) o.got.hot = true;
+      },
+      solution: () => [B('forever', {}, [B('seg_number', { value: { k: 'temp', pin: 'D4' }, clk: 'D7', dio: 'D12' }), B('wait', { secs: 2 })])],
+    },
+    {
+      id: 'fan', title: 'Cooling fan',
+      story: 'A reading can do more than show a number. It can make a decision. Build a fan that starts by itself when the air gets hot, and stops again when it cools down.',
+      parts: [{ id: 'dht', type: 'dht', slot: [0, 1] }, { id: 'motor', type: 'motor', slot: [0, 3] }],
+      wiring: [['dht', 'vcc', '5V'], ['dht', 'data', 'D4'], ['dht', 'gnd', 'GND1'], ['motor', 'vcc', '5V'], ['motor', 'gnd', 'GND1'], ['motor', 'in1', 'D10'], ['motor', 'in2', 'D11']],
+      steps: [
+        ...powerWires('dht', 'temperature sensor'),
+        { text: 'Wire the sensor’s DATA leg to D4.', hint: 'Just like the thermometer.', check: (c) => wire(c, 'dht', 'data') === 'D4' },
+        { text: 'Give the motor driver power: VCC leg to 5V, GND leg to GND.', hint: 'The small red board is the driver. A board pin is too weak to turn a motor, so the driver does the heavy lifting.', check: (c) => SB.is5V(wire(c, 'motor', 'vcc')) && gnd(c, 'motor', 'gnd') },
+        { text: 'Wire the driver’s A leg to D10 and its B leg to D11.', hint: 'A on and B off spins the wheel forward. The other way round spins it backward.', check: (c) => wire(c, 'motor', 'in1') === 'D10' && wire(c, 'motor', 'in2') === 'D11' },
+        { text: 'Program it: repeat forever. If the temperature on D4 > 28, spin the motor forward. Else, stop the motor.', hint: 'In the “if” block choose “compare”. Put “temperature (°C) on” D4 on the left, > in the middle and 28 on the right. “spin motor” and “stop motor” are in the Movement group.', check: (c) => !fanNeed(c) },
+        { text: 'Press Run. Slide the temperature up to 35° or more, then down to 20° or less.', hint: 'The wheel should spin while it is hot and stop once it cools down.', check: (c) => c.got.hot && c.got.cool },
+      ],
+      observe(o) {
+        const t = o.part('dht').input.temp, speed = Math.abs(view(o, 'motor').speed || 0);
+        if (t >= 35 && speed > 0.2) o.got.hot = true;
+        if (t <= 20 && speed < 0.02 && o.got.hot) o.got.cool = true;
+      },
+      solution: () => [B('forever', {}, [B('if', { cond: { k: 'cmp', a: { k: 'temp', pin: 'D4' }, op: '>', b: { k: 'num', v: 28 } } }, [B('motor', { a: 'D10', b: 'D11', dir: 'forward', value: { k: 'num', v: 80 } })], [B('motor_stop', { a: 'D10', b: 'D11' })])])],
+    },
+    {
+      id: 'e_stick', board: 'esp32', title: 'Stick signals',
+      story: 'A joystick is two knobs and a button in one. Tilt it and the X leg sends a number from 0 to 100, with 50 in the middle. Push it down and the SW leg works like a button. Use both to choose the colour of the built-in light.',
+      parts: [{ id: 'joy', type: 'joystick', slot: [0, 2] }],
+      wiring: [['joy', 'gnd', 'GND1'], ['joy', 'vcc', '3V3b'], ['joy', 'vrx', 'GPIO1'], ['joy', 'sw', 'GPIO15']],
+      steps: [
+        { text: 'Give the joystick power: VCC leg to 3V3, GND leg to GND.', hint: 'Use 3V3, not 5V. The joystick passes on whatever it is given, and an ESP32 pin can be damaged by more than 3.3 volts.', check: (c) => is3V3(wire(c, 'joy', 'vcc')) && gnd(c, 'joy', 'gnd') },
+        { text: 'Wire the X leg to GPIO1 and the SW leg to GPIO15.', hint: 'X is the left-right reading, so it needs a pin that can measure how much: GPIO1 to GPIO10. SW is a button, so any pin with a bright number will do.', check: (c) => wire(c, 'joy', 'vrx') === 'GPIO1' && wire(c, 'joy', 'sw') === 'GPIO15' },
+        { text: 'Program it: repeat forever. If the button on GPIO15 is pressed, set the built-in light to white. Else, if joystick on GPIO1 > 60, set it to red, else set it to blue.', hint: 'You need two “if … else” blocks, the second one inside the else gap of the first. For the second, choose “compare” with “joystick on” GPIO1 on the left.', check: (c) => !stickNeed(c) },
+        { text: 'Press Run. Push the stick to the right, let it go, then press it down.', hint: 'Drag the stick with your pointer. The “press” button beside it pushes the stick down.', check: (c) => c.got.three },
+      ],
+      observe(o) {
+        const j = o.part('joy').input, colour = o.hw.rgb && o.hw.rgb.some((v) => v > 0) ? o.hw.rgb.join() : '';
+        if (!colour) return;
+        const s = o.mem.stick || (o.mem.stick = {});
+        if (j.pressed) s.press = colour; else if (j.x >= 80) s.right = colour; else if (j.x <= 60) s.rest = colour;
+        if (new Set([s.press, s.right, s.rest].filter(Boolean)).size === 3) o.got.three = true;
+      },
+      solution: () => [B('forever', {}, [B('if', { cond: { k: 'button', pin: 'GPIO15' } }, [B('rgb', { color: 'white' })], [
+        B('if', { cond: { k: 'cmp', a: { k: 'joy', pin: 'GPIO1' }, op: '>', b: { k: 'num', v: 60 } } }, [B('rgb', { color: 'red' })], [B('rgb', { color: 'blue' })]),
+      ])])],
+    },
   ];
 
   /* ---- "Still needed" messages: what an unticked coding step is missing, in plain words ---- */
@@ -444,6 +537,45 @@
         || screenNeed(c, 'oled_text', 'write words'),
     },
   });
+  /* The later missions tick their coding step when nothing is still needed, so a tick and a note can never disagree. */
+  function moodNeed(c) {
+    const A = all(c), L = looped(c), pins = [['D9', 'red'], ['D10', 'green'], ['D11', 'blue']];
+    if (!has(A, 'forever')) return loopNeed(c);
+    for (const [pin, name] of pins) {
+      if (onOff(L, pin, 'on')) continue;
+      return onOff(A, pin, 'on') ? `Your “turn pin ${pin} ON” block is outside the loop. Drag it inside “repeat forever”.` : `The ${name} light (pin ${pin}) is never turned ON.`;
+    }
+    if (!pins.some(([pin]) => onOff(L, pin, 'off'))) return 'Nothing is ever turned OFF, so the colours pile up into white. Turn a colour OFF before you mix the next one.';
+    const n = count(L, 'wait');
+    return n < 2 ? `You need a “wait” after each mix so there is time to see it, two in total. You have ${n}.` : null;
+  }
+  function thermoNeed(c) {
+    const A = all(c), temp = (f) => f.value.k === 'temp', onPin = (f) => temp(f) && f.value.pin === 'D4', right = (f) => onPin(f) && f.clk === 'D7' && f.dio === 'D12';
+    return loopNeed(c)
+      || (!has(A, 'seg_number') ? 'Add a “show a number” block. It is in the Number display group.' : null)
+      || (!has(A, 'seg_number', temp) ? 'In “show a number”, change the value to “temperature (°C) on”.' : null)
+      || (!has(A, 'seg_number', onPin) ? 'Set the temperature’s pin to D4, where the DATA leg is wired.' : null)
+      || (!has(A, 'seg_number', right) ? 'Set the display pins in “show a number” to CLK D7 and DIO D12.' : null)
+      || (!has(looped(c), 'seg_number', right) ? 'Put “show a number” inside “repeat forever” so the display keeps up with the sensor.' : null)
+      || (!has(looped(c), 'wait') ? 'Add a “wait” of 2 seconds inside the loop. A real sensor needs that long between readings.' : null);
+  }
+  function fanNeed(c) {
+    const onPins = (f) => f.a === 'D10' && f.b === 'D11';
+    return ifNeed(c, (f, b) => f.cond.k === 'cmp' && SB.valuesOf(b).some((v) => v.k === 'temp' && v.pin === 'D4'), '“compare”, with “temperature (°C) on” D4 on the left')
+      || (!has(all(c), 'motor', onPins) ? 'Add “spin motor” in the top gap of the “if” block, with A on D10 and B on D11.' : null)
+      || (!has(all(c), 'motor_stop', onPins) ? 'Add “stop motor” in the else gap, with A on D10 and B on D11.' : null);
+  }
+  function stickNeed(c) {
+    const A = all(c), L = looped(c);
+    const press = (f) => f.cond.k === 'button' && f.cond.pin === 'GPIO15', tilt = (f, b) => f.cond.k === 'cmp' && SB.valuesOf(b).some((v) => v.k === 'joy' && v.pin === 'GPIO1');
+    const colours = new Set(A.filter((b) => b.type === 'rgb' && b.f.color !== 'off').map((b) => b.f.color)).size;
+    return loopNeed(c)
+      || (!has(A, 'if', press) ? 'Add an “if … else” block and set its question to “button pressed on” GPIO15.' : null)
+      || (!has(A, 'if', tilt) ? 'Add a second “if … else” block inside the else gap of the first. Set its question to “compare”, with “joystick on” GPIO1 on the left.' : null)
+      || (!has(L, 'if', press) || !has(L, 'if', tilt) ? 'Put both “if … else” blocks inside “repeat forever” so the board keeps checking.' : null)
+      || (colours < 3 ? `Use three “set built-in light” blocks, each with a different colour: one for pressed, one for right and one for the middle. Colours so far: ${colours}.` : null);
+  }
+  Object.assign(NEED, { mood: { 2: moodNeed }, thermo: { 4: thermoNeed }, fan: { 4: fanNeed }, e_stick: { 2: stickNeed } });
   // a typo in a mission id or step number here stops the page loading, so it cannot go unnoticed
   Object.entries(NEED).forEach(([id, steps]) => { const m = SB.MISSIONS.find((x) => x.id === id); Object.entries(steps).forEach(([i, fn]) => { m.steps[i].need = fn; }); });
 
