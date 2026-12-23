@@ -373,3 +373,12 @@ body.max-code .code { height: auto; min-height: 60vh; }
   .code { height: 300px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+
+/* the counts preview: shown only when ?counts is in the address, for checking what the app sends */
+.count-box {
+  position: fixed; right: 12px; bottom: 12px; z-index: 70; width: 250px; max-height: 45vh; overflow: auto;
+  background: var(--ink); color: #fff; border-radius: 10px; padding: 10px 12px; box-shadow: 0 4px 14px rgba(0,0,0,.4); font-size: 12.5px;
+}
+.count-box b { font: 600 14px var(--f-display); display: block; }
+.count-box span { display: block; opacity: .8; margin: 2px 0 6px; }
+.count-box ol { margin: 0; padding-left: 22px; font: 12px/1.5 var(--f-mono); }

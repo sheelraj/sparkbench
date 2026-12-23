@@ -11,9 +11,10 @@
   /* ---------- saved state ---------- */
   const KEY = 'sparkbench.v1';
   let store = { mode: 'mission', mi: 0, done: {}, frees: {}, board: null, lastMi: {}, m: {}, editor: 'blocks' }; // board: worked out below when the save does not name one
+  let newHere = true; // nothing saved in this browser yet: a first visit
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (raw && raw.m && typeof raw.mi === 'number') store = Object.assign(store, raw);
+    if (raw && raw.m && typeof raw.mi === 'number') { store = Object.assign(store, raw); newHere = false; }
   } catch (e) { /* storage may be blocked; the app still works */ }
   store.mi = clamp(store.mi | 0, 0, SB.MISSIONS.length - 1);
   if (store.editor !== 'python') store.editor = 'blocks';
@@ -41,6 +42,41 @@
   }
   // do not lose the last change if the page is closed or reloaded straight after it
   window.addEventListener('pagehide', () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* ignore */ } });
+
+  /* ---------- anonymous counts ----------
+     The app tells its web host a few things, so we can see where learners get stuck: that the page was opened,
+     that a mission was started or finished, that the answer was shown, and which step someone was on when they
+     left. Each goes as one short phrase ("visit", "finish:blink") and the host only adds one to a total (count.php).
+     Nothing says who it was: no name, no id, no cookie, nothing typed or built. The notes in store.tally never
+     leave this browser; they only stop the same thing being counted twice.
+     Add ?counts to the address to watch what is sent. ?counts=off stops this browser being counted; ?counts=on undoes it. */
+  const openedAt = Date.now(), counted = [], countAsk = /[?&]counts(?:=(\w+))?/.exec(location.search);
+  if (!store.tally || typeof store.tally !== 'object') store.tally = {};
+  if (countAsk && countAsk[1] === 'off') store.tally.off = 1;
+  if (countAsk && countAsk[1] === 'on') delete store.tally.off;
+  function count(what) {
+    counted.push(what);
+    if (countAsk) showCounts();
+    if (store.tally.off) return;
+    try { navigator.sendBeacon('count.php', what); } catch (e) { /* counting must never get in a learner's way */ }
+  }
+  function countOnce(what) { // once for each browser, however often it happens
+    if (store.tally[what]) return;
+    store.tally[what] = 1; save(); count(what);
+  }
+  function showCounts() {
+    let box = $('#countBox');
+    if (!box) { box = document.body.appendChild(document.createElement('div')); box.id = 'countBox'; box.className = 'count-box'; }
+    box.innerHTML = `<b>Counts preview</b><span>${store.tally.off ? 'This browser is not being counted. These would have been sent:' : 'Sent as totals. Nothing here says who you are.'}</span><ol>${counted.map((c) => `<li>${esc(c)}</li>`).join('')}</ol>`;
+  }
+  let freeCounted = false; // Free build is counted once for each time the page is opened
+  count('visit');
+  if (newHere) count('first');
+  // the step someone was on when they left a mission they had started and not finished
+  window.addEventListener('pagehide', () => {
+    const m = mission();
+    if (m && store.tally['start:' + m.id] && !store.done[m.id]) count(`stop:${m.id}:${[...panel.querySelectorAll('.step')].findIndex((el) => !el.classList.contains('done'))}`);
+  });
 
   delete store.power; // power used to be shared; now every mission (and the free bench) has its own
   /* Each bench starts unplugged, so powering the board is the first job in every mission. */
@@ -851,8 +887,12 @@
       if (el) { el.hidden = !need; el.textContent = need ? 'Still needed: ' + need : ''; }
     });
     const complete = n === m.steps.length;
+    if (n && !store.done[m.id]) countOnce('start:' + m.id); // a mission counts as started once its first step is ticked
     if (complete && !store.done[m.id]) {
       store.done[m.id] = true; save();
+      count('finish:' + m.id);
+      // how many minutes a brand-new learner took to finish their first mission (30 means half an hour or more)
+      if (newHere && Object.keys(store.done).length === 1) count('win:' + clamp(Math.ceil((Date.now() - openedAt) / 60000), 1, 30));
       const chip = panel.querySelector(`.chip[data-go="${store.mi}"]`);
       if (chip) chip.classList.add('done');
     }
@@ -954,6 +994,7 @@
       case 'free': return setMode('free');
       case 'restart': stop(); delete store.m[m.id]; return renderAll();
       case 'answer':
+        countOnce('answer:' + m.id);
         stop();
         w.bench = SB.missionBench(m);
         w.bench.wires = m.wiring.map(([part, term, pin]) => (Array.isArray(pin) ? { part, term, to: { part: pin[0], term: pin[1] } } : { part, term, pin }));
@@ -988,6 +1029,7 @@
     boardSel.value = SB.board.id;
     svg.setAttribute('aria-label', `Workbench with ${SB.board.name} board and parts`);
     if (store.mode === 'mission') store.lastMi[SB.board.id] = store.mi;
+    else if (!freeCounted) { freeCounted = true; count('free'); }
     renderPalette(); renderPartsBar();
     pending = null; gesture = null; infoPart = null; tourKey = null; showTour();
     $('#modeMission').classList.toggle('on', store.mode === 'mission');

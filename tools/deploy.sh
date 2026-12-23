@@ -27,6 +27,8 @@ Usage: ./tools/deploy.sh [branch] [--dry-run] [--skip-tests] [--list] [--help]
 Deploys index.html, css/, and js/ from the configured Git branch to Bluehost
 without switching branches or touching uncommitted files in your workspace.
 If the target branch contains tests/test.js, tests run automatically before deploy.
+If it contains count.php (the anonymous visit counter), that is uploaded too, and
+the script ends by checking it works and printing the private address of the totals page.
 
 Configuration:
   Edit DEPLOY_BRANCH in deploy.config (currently: ${DEPLOY_BRANCH:-main})
@@ -105,8 +107,15 @@ echo ""
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-# Export only production static files from the target Git ref
-git archive "$REF" index.html css js | tar -x -C "$TMP_DIR"
+# Files beside index.html that the site uses, when the branch being deployed has them.
+# count.php is the anonymous counter. Its totals live on the host in count-data/, which this script never touches.
+EXTRAS=()
+for f in count.php; do
+  if git cat-file -e "$REF:$f" 2>/dev/null; then EXTRAS+=("$f"); fi
+done
+
+# Export only production files from the target Git ref
+git archive "$REF" index.html css js ${EXTRAS[@]+"${EXTRAS[@]}"} | tar -x -C "$TMP_DIR"
 
 # Run automated tests from the target branch before deploying (when present)
 if ! $SKIP_TESTS; then
@@ -126,7 +135,10 @@ if $DRY_RUN; then
   RSYNC_FLAGS+=(--dry-run --itemize-changes)
 fi
 
-rsync "${RSYNC_FLAGS[@]}" "$TMP_DIR/index.html" "$TMP_DIR/css" "$TMP_DIR/js" "$HOST:$REMOTE_DIR/"
+SOURCES=("$TMP_DIR/index.html" "$TMP_DIR/css" "$TMP_DIR/js")
+for f in ${EXTRAS[@]+"${EXTRAS[@]}"}; do SOURCES+=("$TMP_DIR/$f"); done
+
+rsync "${RSYNC_FLAGS[@]}" "${SOURCES[@]}" "$HOST:$REMOTE_DIR/"
 
 if $DRY_RUN; then
   echo ""
@@ -144,5 +156,25 @@ HTTP_STATUS="$(curl -s -o /dev/null -w '%{http_code}' "$URL/")"
 LIVE_TITLE="$(curl -s "$URL/" | sed -n 's/.*<title>\(.*\)<\/title>.*/\1/p' | head -n 1)"
 echo "Live status   : HTTP $HTTP_STATUS"
 echo "Live title    : ${LIVE_TITLE:-unknown}"
+
+# The anonymous counter: ask it whether it can keep totals ("ping" adds nothing), then show where to read them.
+# Nothing here can fail the deploy: the site works the same whether or not visits are being counted.
+if [[ ${#EXTRAS[@]} -gt 0 ]]; then
+  PING="$(curl -s -m 20 -X POST --data-binary 'ping' "$URL/count.php" || true)"
+  if [[ "$PING" == "ok" ]]; then
+    echo "Counter       : working"
+    STATS_KEY="$(ssh "$HOST" "cd $REMOTE_DIR && php count.php key" 2>/dev/null || true)"
+    if [[ "$STATS_KEY" =~ ^[0-9a-f]{32}$ ]]; then
+      echo "Totals page   : $URL/count.php?key=$STATS_KEY"
+      echo "                Keep this address to yourself: it is the only way to see the totals."
+    else
+      echo "Totals page   : could not read its key. On the host, run:  cd $REMOTE_DIR && php count.php key"
+      echo "                then open $URL/count.php?key=<the key it prints>"
+    fi
+  else
+    echo "Counter       : NOT working. count.php answered: ${PING:0:80}"
+    echo "                The site itself is fine; visits are simply not being counted yet."
+  fi
+fi
 echo ""
 echo "Deployed '$BRANCH' ($COMMIT_SHA) to $URL successfully."

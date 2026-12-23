@@ -28,8 +28,15 @@ const only = flag('only').toLowerCase();
 
 /* ---- a tiny web server for the site, so the page loads the way it does on the real host ---- */
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
+const told = []; // every phrase the app has sent to count.php, the anonymous counter
 const server = http.createServer((req, res) => {
   const rel = decodeURIComponent(req.url.split('?')[0]), file = path.join(ROOT, rel === '/' ? 'index.html' : rel);
+  if (req.method === 'POST') { // the real host adds one to a total; here we just note what was sent
+    let body = '';
+    req.on('data', (d) => { body += d; });
+    req.on('end', () => { told.push(rel === '/count.php' ? body : `${rel} <- ${body}`); res.writeHead(204); res.end(); });
+    return;
+  }
   if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end('not found'); return; }
   res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
   let body = fs.readFileSync(file);
@@ -771,6 +778,96 @@ const until = (fn, arg, ms) => page.waitForFunction(fn, arg, { timeout: ms || 50
     // a save from before the new missions opens where it was left: the first 15 have not moved
     await open({ m: {}, mi: 12, mode: 'mission', board: 'esp32', lastMi: { uno: 5, esp32: 12 }, done: {} });
     assert.strictEqual(await text('#panel h2'), 'Knob meter'); await page.selectOption('#boardSel', 'uno'); assert.strictEqual(await text('#panel h2'), 'Night light');
+  });
+
+  /* ---- anonymous counts: what the app tells its host ---- */
+  // what has been sent since last asked. A page that is closing may add where its learner stopped; "now" leaves those out.
+  const sent = async () => { await sleep(150); return told.splice(0); };
+  const sentNow = async () => (await sent()).filter((p) => !p.startsWith('stop:'));
+  const leave = async () => { await sent(); await snap(); await page.goto(base + '/tests/blank.txt').catch(() => {}); return sent(); };
+  const visit = async (query) => { await snap(); await page.goto(base + '/' + query); await page.waitForFunction(() => window.SB && window.SB.app && document.querySelector('#bench').childElementCount > 0); };
+
+  await test('Counts: a first visit, then a mission started, helped, finished, and how long that took', async () => {
+    await open(); await sent(); await open();
+    assert.deepStrictEqual(await sentNow(), ['visit', 'first'], 'a browser with nothing saved is a first-time visit');
+    await plugIn();
+    assert.deepStrictEqual(await sent(), ['start:blink'], 'ticking the first step is what starts a mission');
+    await click('[data-act="power"][data-k="batt"]'); await page.click('#palette .pal-item[data-type="forever"]');
+    assert.deepStrictEqual(await sent(), [], 'carrying on with it says nothing more');
+    await page.click('#panel [data-do="answer"]'); assert.deepStrictEqual(await sent(), ['answer:blink']);
+    await page.click('#panel [data-do="restart"]'); await page.click('#panel [data-do="answer"]');
+    assert.deepStrictEqual(await sent(), [], 'asking for the answer again is not counted twice, and nor is starting again');
+    await page.click('#runBtn'); await until(() => !!SB.app.store().done.blink, null, 15000);
+    assert.deepStrictEqual(await sent(), ['finish:blink', 'win:1'], 'the first mission a new learner finishes also says how many minutes it took');
+    await page.click('#panel .done-box .btn'); await plugIn();
+    assert.deepStrictEqual(await sent(), ['start:wire']);
+    await page.click('#panel [data-do="answer"]'); await page.click('#runBtn'); await until(() => !!SB.app.store().done.wire, null, 15000);
+    assert.deepStrictEqual(await sent(), ['answer:wire', 'finish:wire'], 'only the first finish is timed');
+    const tally = (await store()).tally;
+    assert.deepStrictEqual(tally, { 'start:blink': 1, 'answer:blink': 1, 'start:wire': 1, 'answer:wire': 1 }, 'the notes that stop double counting stay in this browser');
+    // nothing that was sent says anything about the learner or their work
+    assert(told.every((p) => /^[a-z0-9_:]+$/.test(p)));
+  });
+
+  await test('Counts: a returning learner, Free build, and the step someone was on when they left', async () => {
+    // a save from before counting existed: a visit, but not a first one, and finished missions are not counted again
+    await open({ m: {}, mi: 2, mode: 'mission', board: 'uno', done: { blink: true, wire: true }, lastMi: {} });
+    assert.deepStrictEqual(await sentNow(), ['visit']);
+    assert.deepStrictEqual((await store()).tally, {});
+    assert.deepStrictEqual(await leave(), [], 'leaving a mission that was never started says nothing');
+    await open({ m: {}, mi: 2, mode: 'mission', board: 'uno', done: { blink: true }, lastMi: {} }); await sent();
+    await plugIn(); assert.deepStrictEqual(await sent(), ['start:traffic']);
+    assert.deepStrictEqual(await leave(), ['stop:traffic:1'], 'power is step 0, so the first unticked step is 1');
+    // further in, the number moves on; a finished mission, or Free build, reports no stopping place
+    await open({ m: {}, mi: 2, mode: 'mission', board: 'uno', done: {}, lastMi: {}, tally: { 'start:traffic': 1 } }); await sent();
+    await page.click('#panel [data-do="answer"]'); assert.deepStrictEqual(await sent(), ['answer:traffic'], 'already started, so only the answer is new');
+    assert.deepStrictEqual(await leave(), ['stop:traffic:4'], 'everything but the last step, which needs a run');
+    await open({ m: {}, mi: 0, mode: 'mission', board: 'uno', done: {}, lastMi: {} }); await sent();
+    await page.click('#panel [data-do="answer"]'); await page.click('#runBtn'); await until(() => !!SB.app.store().done.blink, null, 15000);
+    assert.deepStrictEqual(await sent(), ['answer:blink', 'start:blink', 'finish:blink'], 'someone who has been here before is not timed');
+    assert.deepStrictEqual(await leave(), [], 'a finished mission has no stopping place');
+    await open({ m: {}, mi: 2, mode: 'mission', board: 'uno', done: {}, lastMi: {}, tally: { 'start:traffic': 1 } }); await sent();
+    await page.click('#modeFree'); assert.deepStrictEqual(await sent(), ['free']);
+    await page.click('#modeMission'); await page.click('#modeFree'); await page.click('#panel [data-add="led"]');
+    assert.deepStrictEqual(await sent(), [], 'Free build is counted once each time the page is opened');
+    assert.deepStrictEqual(await leave(), [], 'and leaving from Free build is not stopping a mission');
+    await open({ m: {}, mi: 0, mode: 'free', board: 'esp32', done: {}, lastMi: {} });
+    assert.deepStrictEqual(await sentNow(), ['visit', 'free'], 'a page that opens in Free build counts it straight away');
+    // notes damaged by hand are simply started afresh
+    await open({ m: {}, mi: 0, mode: 'mission', board: 'uno', done: {}, lastMi: {}, tally: 'nonsense' });
+    assert.deepStrictEqual((await store()).tally, {}); assert.deepStrictEqual(await sentNow(), ['visit']);
+  });
+
+  await test('Counts: ?counts shows what is sent, ?counts=off stops this browser being counted', async () => {
+    await open(); await sent();
+    assert.strictEqual(await count('#countBox'), 0, 'no preview unless it is asked for');
+    await visit('?counts');
+    assert.deepStrictEqual(await sentNow(), ['visit']);
+    assert(/^Counts previewSent as totals\. Nothing here says who you are\.visit$/.test(await text('#countBox')), await text('#countBox'));
+    await plugIn();
+    assert.deepStrictEqual(await ev(() => [...document.querySelectorAll('#countBox li')].map((li) => li.textContent)), ['visit', 'start:blink']);
+    assert.strictEqual(await count('#countBox'), 1, 'one box, kept up to date'); assert.deepStrictEqual(await sent(), ['start:blink']);
+    // off: the preview still shows what would have gone, and nothing does
+    await visit('?counts=off'); await sent();
+    await page.click('#panel [data-do="answer"]'); await page.click('#modeFree');
+    assert(/This browser is not being counted\. These would have been sent:visitanswer:blinkfree$/.test(await text('#countBox')), await text('#countBox'));
+    assert.deepStrictEqual(await sent(), []);
+    assert.strictEqual((await store()).tally.off, 1);
+    await visit(''); await page.click('#modeMission'); await page.click('#modeFree');
+    assert.deepStrictEqual(await sent(), [], 'it stays off on later visits, with nothing in the address'); assert.strictEqual(await count('#countBox'), 0);
+    assert.deepStrictEqual(await leave(), []);
+    // and back on
+    await visit('?board=x&counts=on');
+    assert.deepStrictEqual(await sentNow(), ['visit', 'free']); assert.strictEqual((await store()).tally.off, undefined);
+    assert(/Sent as totals/.test(await text('#countBox')));
+    await visit('?counts=maybe'); assert.deepStrictEqual(await sentNow(), ['visit', 'free'], 'any other word just shows the preview'); assert.strictEqual(await count('#countBox'), 1);
+    await visit('?discounts=off'); assert.deepStrictEqual(await sentNow(), ['visit', 'free'], 'a different word in the address is not ours'); assert.strictEqual(await count('#countBox'), 0);
+    // a browser that will not send (an old one, or a blocker) changes nothing for the learner
+    await open(); await sent();
+    await ev(() => { navigator.sendBeacon = () => { throw new Error('blocked'); }; });
+    await plugIn(); await page.click('#modeFree'); await page.click('#panel [data-add="led"]');
+    assert.strictEqual((await parts()).length, 1); assert.deepStrictEqual(await sent(), []);
+    assert.strictEqual((await store()).tally['start:blink'], 1);
   });
 
   await test('Missions: moving between them, starting over, and the “Still needed” notes', async () => {

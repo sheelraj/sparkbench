@@ -54,6 +54,8 @@ Every later commit to `main` updates the live site.
 | `js/missions.js` | The guided missions |
 | `js/py.js` | Reads typed MicroPython back into blocks, with beginner-friendly error messages |
 | `tests/` | Automated tests and the coverage tool (see Tests below) |
+| `count.php` | The anonymous counter and its totals page, for a host that runs PHP (see Counts below) |
+| `tools/deploy.sh`, `deploy.config` | Uploads a branch to the web host |
 | `js/app.js` | The interface: bench, block editor, code view, panels |
 
 ### Adding a board
@@ -81,6 +83,7 @@ Two suites check the app. Run both before you deploy.
 | `node tests/test.js` | The logic, with no browser: boards, parts, blocks, the MicroPython generator and reader, the simulator, the bench check and every mission | Node only |
 | `node tests/ui.test.js` | The page itself in a real browser: clicking, dragging, wiring, typing Python, running, sound, saving and reloading | Playwright (see below) |
 | `node tests/coverage.js` | How much of `js/` the first suite runs. Add `--detail` to list code that never ran, `--min=100` to fail below 100% | Node only |
+| `node tests/count.test.js` | `count.php`: what it accepts, what it refuses, that totals cannot be read without the key, and the sums on the totals page | PHP 7.2 or newer (skipped without it) |
 | `node tests/ui.test.js --coverage` | The same for the browser suite. `--min=100` fails if `js/app.js` is not fully covered; `--only=wire` runs just the tests with "wire" in their name | Playwright |
 
 To set up the browser suite once:
@@ -90,11 +93,36 @@ npm install
 npx playwright install chromium
 ```
 
-`npm test` runs the first suite, `npm run test:all` both, and `npm run coverage` both with the 100% check. GitHub runs all of it on every push to `main` (`.github/workflows/test.yml`), and `tools/deploy.sh` runs `tests/test.js` before it uploads anything.
+`npm test` runs the first suite, `npm run test:all` all three, and `npm run coverage` both with the 100% check. GitHub runs all of it, and the counter tests, on every push to `main` (`.github/workflows/test.yml`), and `tools/deploy.sh` runs `tests/test.js` before it uploads anything.
 
 Coverage is counted per character of code, so an `if` or `?:` branch that never ran counts even when the rest of its line did. Nine lines in `js/app.js` are marked `// untestable: reason` and left out: they are safety nets that cannot be reached without breaking the app on purpose. The coverage report says how many lines it skipped.
 
 When you add a block, part, board or mission, most of the first suite picks it up by itself (it loops over everything in `SB.BLOCKS`, `SB.PARTS`, `SB.BOARDS` and `SB.MISSIONS`). Add a case of your own for anything new the part does on the bench, and run the coverage commands to see what your change left untested.
+
+## Counts
+
+SparkBop counts a few things so we can see where learners get stuck. It does not know who anyone is.
+
+**What the app sends.** One short phrase at a time, and nothing else:
+
+| Phrase | When |
+| --- | --- |
+| `visit` | The page is opened |
+| `first` | The page is opened in a browser that has no SparkBop save yet |
+| `free` | Free build is shown (once each time the page is opened) |
+| `start:<mission>` | The first step of a mission is ticked (once for each browser) |
+| `answer:<mission>` | "Show me the answer" is used (once for each browser) |
+| `finish:<mission>` | A mission is completed for the first time |
+| `win:<minutes>` | A first-time visitor finishes their first mission: minutes since the page opened, 1 to 30 (30 means 30 or more) |
+| `stop:<mission>:<step>` | The page is closed on a mission that was started and not finished: the first unticked step, counting from 0 |
+
+**What is never sent or kept.** No name, no id, no cookie, nothing a learner types or builds. The host adds one to a total for that phrase and that day, and stores only the date, the phrase and the number. It does not record IP addresses (the hosting company's own server logs are separate and outside this code). To avoid counting the same thing twice, the app keeps a note of what it has already reported in the browser's own storage; that note is never sent.
+
+**Seeing it for yourself.** Add `?counts` to the address and a small box lists every phrase as it is sent. `?counts=off` stops that browser being counted from then on, which is worth doing once on your own computers so your testing does not swell the numbers. `?counts=on` turns it back.
+
+**Where the totals go.** `count.php` runs on a web host with PHP. It keeps the totals in a `count-data/` folder beside it, one file a month, and each file begins with a line that makes the host answer "not found" if anyone asks for it directly. The totals page is `count.php?key=<key>`; add `&days=7`, `&days=all` or `&format=json`. The key is made on the host the first time you deploy, and `tools/deploy.sh` prints the full address at the end of every deploy. Days start at midnight US Central time; change `SB_TIMEZONE` at the top of `count.php` for another zone.
+
+On a host without PHP, such as GitHub Pages, the app still sends its phrases and nothing receives them. Everything else works the same, and `?counts` still shows what would have been counted.
 
 ## Using the code on a real board
 

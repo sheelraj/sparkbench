@@ -19,6 +19,8 @@ jobs:
         run: node tests/test.js
       - name: Check that the tests run every line of the logic
         run: node tests/coverage.js --min=100
+      - name: Test the anonymous counter (count.php) on a real PHP
+        run: php -v && node tests/count.test.js --need-php
 
   browser:
     name: Browser tests and coverage (Playwright)
