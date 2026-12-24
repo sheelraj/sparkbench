@@ -81,7 +81,7 @@ Two suites check the app. Run both before you deploy.
 | Command | What it checks | Needs |
 |---|---|---|
 | `node tests/test.js` | The logic, with no browser: boards, parts, blocks, the MicroPython generator and reader, the simulator, the bench check and every mission | Node only |
-| `node tests/ui.test.js` | The page itself in a real browser: clicking, dragging, wiring, typing Python, running, sound, saving and reloading | Playwright (see below) |
+| `node tests/ui.test.js` | The page itself in a real browser: clicking, dragging, wiring, typing Python, running, sound, saving and reloading. Runs in Chromium (Chrome and Edge); add `--browser=firefox` or `--browser=webkit` (Safari's engine) for the other two | Playwright (see below) |
 | `node tests/coverage.js` | How much of `js/` the first suite runs. Add `--detail` to list code that never ran, `--min=100` to fail below 100% | Node only |
 | `node tests/count.test.js` | `count.php`: what it accepts, what it refuses, that totals cannot be read without the key, and the sums on the totals page | PHP 7.2 or newer (skipped without it) |
 | `node tests/ui.test.js --coverage` | The same for the browser suite. `--min=100` fails if `js/app.js` is not fully covered; `--only=wire` runs just the tests with "wire" in their name | Playwright |
@@ -90,10 +90,14 @@ To set up the browser suite once:
 
 ```
 npm install
-npx playwright install chromium
+npx playwright install chromium firefox webkit
 ```
 
-`npm test` runs the first suite, `npm run test:all` all three, and `npm run coverage` both with the 100% check. GitHub runs all of it, and the counter tests, on every push to `main` (`.github/workflows/test.yml`), and `tools/deploy.sh` runs `tests/test.js` before it uploads anything.
+Leave out `firefox webkit` if you only want the default run.
+
+WebKit is the engine inside Safari. These tests run it on Linux, which catches most Safari problems, but it is not Safari on an iPad or a Mac, and nothing here tests touch yet.
+
+`npm test` runs the first suite, `npm run test:all` all three, and `npm run coverage` both with the 100% check. `npm run test:browsers` runs the browser suite in all three engines. GitHub runs all of it, in all three browsers, and the counter tests, on every push to `main` (`.github/workflows/test.yml`). A push to a branch named `ci/...` runs the same checks without touching `main`, which is how to try a risky change first. And `tools/deploy.sh` runs `tests/test.js` before it uploads anything.
 
 Coverage is counted per character of code, so an `if` or `?:` branch that never ran counts even when the rest of its line did. Nine lines in `js/app.js` are marked `// untestable: reason` and left out: they are safety nets that cannot be reached without breaking the app on purpose. The coverage report says how many lines it skipped.
 

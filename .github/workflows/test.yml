@@ -2,7 +2,7 @@ name: Tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'ci/**'] # a branch named ci/something runs the tests without touching main
   pull_request:
     branches: [main]
 
@@ -23,9 +23,13 @@ jobs:
         run: php -v && node tests/count.test.js --need-php
 
   browser:
-    name: Browser tests and coverage (Playwright)
+    name: Browser tests in ${{ matrix.browser }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false # a failure in one browser should not hide the results from the others
+      matrix:
+        browser: [chromium, firefox, webkit] # webkit is the engine of Safari
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -33,6 +37,6 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - name: Run the interface tests in a real browser, and check they cover js/app.js
-        run: node tests/ui.test.js --min=100
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Run the interface tests in a real browser (in Chromium, also check they cover js/app.js)
+        run: node tests/ui.test.js --browser=${{ matrix.browser }} ${{ matrix.browser == 'chromium' && '--min=100' || '' }}

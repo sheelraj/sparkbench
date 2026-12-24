@@ -762,7 +762,7 @@
     if (!soundOn) return;
     try {
       actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-      if (actx.state === 'suspended') actx.resume();
+      if (actx.state === 'suspended') Promise.resolve(actx.resume()).catch(() => {}); // a browser may refuse, or the page may close first: carry on without sound
     } catch (e) { actx = null; }
   }
   function audioTick() {

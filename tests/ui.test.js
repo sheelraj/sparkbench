@@ -2,7 +2,9 @@
 /* SparkBop browser tests — the user interface (js/app.js), driven in a real browser with Playwright.
 
      npm install                       once, to get Playwright (and: npx playwright install chromium)
-     node tests/ui.test.js             run the tests
+     node tests/ui.test.js             run the tests, in Chromium (the engine of Chrome and Edge)
+     node tests/ui.test.js --browser=firefox   or --browser=webkit, the engine of Safari
+                                       (once: npx playwright install firefox webkit)
      node tests/ui.test.js --coverage  also report how much of js/ the tests ran  (--detail lists what never ran)
      node tests/ui.test.js --min=95    fail if coverage of js/app.js is below 95 percent
      node tests/ui.test.js --only=wire run only the tests whose name contains "wire"
@@ -16,8 +18,8 @@ const http = require('http');
 const assert = require('assert');
 const { measure, report } = require('./coverage.js');
 
-let chromium;
-try { ({ chromium } = require('playwright')); }
+let playwright;
+try { playwright = require('playwright'); }
 catch (e) { console.error('Playwright is not installed. Run: npm install && npx playwright install chromium'); process.exit(2); }
 
 const ROOT = path.resolve(__dirname, '..');
@@ -25,6 +27,10 @@ const args = process.argv.slice(2);
 const flag = (name) => (args.find((a) => a.startsWith(`--${name}=`)) || '').slice(name.length + 3);
 const wantCoverage = args.includes('--coverage') || args.includes('--detail') || !!flag('min');
 const only = flag('only').toLowerCase();
+const engine = flag('browser') || 'chromium';
+if (!['chromium', 'firefox', 'webkit'].includes(engine)) { console.error(`Unknown browser "${engine}". Use --browser=chromium, firefox or webkit.`); process.exit(2); }
+// Only Chromium can report which lines of the app ran, so the coverage check stays there; the other two just run the tests.
+if (wantCoverage && engine !== 'chromium') { console.error('Coverage is measured in Chromium only. Leave out --coverage, --detail and --min with --browser=' + engine + '.'); process.exit(2); }
 
 /* ---- a tiny web server for the site, so the page loads the way it does on the real host ---- */
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
@@ -151,18 +157,28 @@ async function add(...types) {
 const setProgram = (make) => ev(make).then(() => page.click('#modeMission')).then(() => page.click('#modeFree')).then(frame); // re-enter the mode so everything redraws
 const SB_parse = (code) => ev((c) => SB.parsePy(c).ok, code);
 const until = (fn, arg, ms) => page.waitForFunction(fn, arg, { timeout: ms || 5000 });
+/* Reading the clipboard back needs a permission that only Chromium can be given. In the other browsers the tests
+   catch what the app hands to the clipboard instead: call catchCopy() before the click, copiedText() after it. */
+const catchCopy = () => (engine === 'chromium' ? null : ev(() => { window.copied = null; Object.defineProperty(navigator, 'clipboard', { value: { writeText: (t) => { window.copied = t; return Promise.resolve(); } }, configurable: true }); }));
+const copiedText = () => ev(() => (window.copied != null ? window.copied : navigator.clipboard.readText()));
 
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${server.address().port}`;
-  const browser = await chromium.launch();
+  const browser = await playwright[engine].launch();
   context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
+  if (engine === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
   page = await context.newPage();
   // the tests never leave this machine: web fonts and anything else off-site are skipped
   await page.route('**/*', (route) => (route.request().url().startsWith(base) ? route.continue() : route.abort()));
   page.on('pageerror', (e) => problems.push('page error: ' + e.message));
-  page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) problems.push('console error: ' + m.text()); });
+  page.on('console', async (m) => {
+    if (m.type() !== 'error' || /Failed to load resource/.test(m.text())) return;
+    let said = m.text();
+    // Firefox describes a logged error as just "Error", so ask the page what the error actually says
+    if (said === 'Error') said = (await Promise.all(m.args().map((a) => a.evaluate((v) => (v && v.message ? 'Error: ' + v.message : String(v))).catch(() => 'Error')))).join(' ');
+    problems.push('console error: ' + said);
+  });
   if (wantCoverage) {
     cdp = await context.newCDPSession(page);
     await cdp.send('Profiler.enable');
@@ -695,6 +711,9 @@ const until = (fn, arg, ms) => page.waitForFunction(fn, arg, { timeout: ms || 50
     // older Safari calls it webkitAudioContext
     await buzzerBench(); await ev(() => { window.webkitAudioContext = window.AudioContext; window.AudioContext = undefined; });
     await page.click('#runBtn'); await until(() => window.heard.includes('start')); await page.click('#runBtn');
+    // a browser that says no when asked to start sound (Firefox also does this to a page that is closing): no error, and the program runs on
+    await buzzerBench(); await ev(() => { const Quiet = window.AudioContext; window.AudioContext = class extends Quiet { resume() { window.heard.push('refused'); return Promise.reject(new Error('sound was refused')); } }; });
+    await page.click('#runBtn'); await until(() => window.heard.includes('refused')); await sleep(200); assert.strictEqual(await text('#runBtn'), 'Stop'); await page.click('#runBtn');
   });
 
   /* ---- 10. The MicroPython view and the Copy button ---- */
@@ -703,8 +722,8 @@ const until = (fn, arg, ms) => page.waitForFunction(fn, arg, { timeout: ms || 50
     assert(await count('#py .ln') > 8); assert(await count('#py .ln[data-b]') >= 5, 'lines made by a block are tied to it');
     assert(await count('#py .k') > 2 && await count('#py .n') > 2 && await count('#py .s') > 0 && await count('#py .c') > 0, 'keywords, numbers, words in quotes and comments are coloured');
     assert.strictEqual(await text('#py .ln .no'), '1');
-    await page.click('#copyBtn'); await until(() => document.querySelector('#copyBtn').textContent === 'Copied');
-    const copied = await ev(() => navigator.clipboard.readText());
+    await catchCopy(); await page.click('#copyBtn'); await until(() => document.querySelector('#copyBtn').textContent === 'Copied');
+    const copied = await copiedText();
     assert(/^from machine import Pin\nimport time\n/.test(copied) && /while True:\n    pin_d8\.value\(1\)/.test(copied) && copied.endsWith('\n'));
     assert(SB_parse(copied), 'what is copied is a complete program');
     await until(() => document.querySelector('#copyBtn').textContent === 'Copy', null, 3000);
@@ -1002,8 +1021,8 @@ const until = (fn, arg, ms) => page.waitForFunction(fn, arg, { timeout: ms || 50
     assert(/def read_percent\(adc\):/.test(tidy) && /knob_a0 = ADC\(Pin\("A0"\)\)/.test(tidy), tidy); assert(await hidden('#edMsg'), 'no note once the helper is written out');
     await typePy('print(\n'); await ev(() => { const b = document.querySelector('#tidyCodeBtn'); b.disabled = false; b.click(); });
     assert.strictEqual(await page.inputValue('#edText'), 'print(\n', 'Tidy leaves broken code alone');
-    await typePy('print("copy me")\n'); await page.click('#copyBtn'); await until(() => document.querySelector('#copyBtn').textContent === 'Copied');
-    assert.strictEqual(await ev(() => navigator.clipboard.readText()), 'print("copy me")\n', 'Copy takes what is in the editor');
+    await typePy('print("copy me")\n'); await catchCopy(); await page.click('#copyBtn'); await until(() => document.querySelector('#copyBtn').textContent === 'Copied');
+    assert.strictEqual(await copiedText(), 'print("copy me")\n', 'Copy takes what is in the editor');
   });
 
   await test('Python editor: Tab, Enter, Backspace and Esc behave like a code editor', async () => {
@@ -1217,6 +1236,7 @@ const until = (fn, arg, ms) => page.waitForFunction(fn, arg, { timeout: ms || 50
     await ev(() => { SB.view = () => { throw new Error('bad tick'); }; }); await sleep(150);
     await ev(() => { SB.view = window.realView; }); await page.click('#panel [data-add="led"]'); await frame();
     assert.strictEqual(await count('#bench .part'), 2);
+    await sleep(200); // give the browser a moment to pass on what the page logged
     const reported = problems.splice(before);
     assert(reported.some((t) => /bad frame/.test(t)) && reported.some((t) => /bad tick/.test(t)), 'both failures were reported in the console: ' + reported.join(' | '));
   });
@@ -1234,7 +1254,7 @@ const until = (fn, arg, ms) => page.waitForFunction(fn, arg, { timeout: ms || 50
   }
   await browser.close();
   server.close();
-  console.log(`\nSparkBop browser tests: ${passed} passed, ${failed} failed`);
+  console.log(`\nSparkBop browser tests in ${engine}: ${passed} passed, ${failed} failed`);
   if (failures.length) {
     console.error('\nFailures:');
     for (const f of failures) console.error(`- ${f.name}\n  ${f.error}\n`);

@@ -5,6 +5,7 @@
   "scripts": {
     "test": "node tests/test.js",
     "test:ui": "node tests/ui.test.js",
+    "test:browsers": "node tests/ui.test.js && node tests/ui.test.js --browser=firefox && node tests/ui.test.js --browser=webkit",
     "test:count": "node tests/count.test.js",
     "test:all": "node tests/test.js && node tests/count.test.js && node tests/ui.test.js",
     "coverage": "node tests/coverage.js --min=100 && node tests/ui.test.js --min=100",
