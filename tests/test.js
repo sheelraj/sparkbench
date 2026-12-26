@@ -25,13 +25,13 @@ function loadApp() {
     },
     performance: { now: () => Date.now() },
     setTimeout, clearTimeout, console, Uint8Array, Math, Number, String,
-    Object, Array, Set, Map, JSON, RegExp, Error, Promise, Date,
+    Object, Array, Set, Map, JSON, RegExp, Error, Promise, Date, TextEncoder, TextDecoder,
   };
   ctx.window = ctx;
   vm.createContext(ctx);
   const files = [
     'parts.js', 'font.js', 'art.js', 'esp32.js', 'oled.js',
-    'parts2.js', 'blocks.js', 'sim.js', 'missions.js', 'py.js',
+    'parts2.js', 'blocks.js', 'sim.js', 'missions.js', 'py.js', 'project.js',
   ];
   for (const f of files) {
     const file = path.join(ROOT, 'js', f); // the full path, so tests/coverage.js can tell which file ran
@@ -1332,6 +1332,228 @@ const finished = (async () => {
       }
     });
   }
+
+  /* ---- 19. Projects: saved to a file or carried in a link, read back with nothing taken on trust; and Undo ---- */
+  const solved = (m) => { // a mission as it stands after "Show me the answer"
+    SB.useBoard(m.board || 'uno');
+    const bench = SB.missionBench(m);
+    bench.wires = m.wiring.map(([part, term, pin]) => (Array.isArray(pin) ? { part, term, to: { part: pin[0], term: pin[1] } } : { part, term, pin }));
+    SB.tidy(bench);
+    return { bench, program: m.solution(), got: {}, power: { usb: true, batt: false } };
+  };
+  const noInputs = (bench) => JSON.parse(JSON.stringify(bench, (k, v) => (k === 'input' || (k === 'mirror' && !v) ? undefined : v))); // "not turned around" can be written as false or left out
+  const proj = (over) => Object.assign({ sparkbop: 1, board: 'uno', parts: [], wires: [], blocks: [] }, over);
+
+  await test('Projects: every mission, finished, comes back the same from a file and from a link', () => {
+    for (const m of SB.MISSIONS) {
+      const board = m.board || 'uno', w = solved(m);
+      SB.useBoard(board === 'uno' ? 'esp32' : 'uno'); // whichever board is on the bench, a project is read for its own
+      const text = JSON.stringify(SB.packProject(w, board));
+      for (const r of [SB.readProject(text), SB.readProject(JSON.parse(text)), SB.linkProject(SB.projectLink('https://sparkbop.com/', w, board).slice(21))]) {
+        assert(r.ok, `${m.id}: ${r.msg}`); assert.strictEqual(r.lost, 0, `${m.id}: nothing is left out`); assert.strictEqual(r.board, board);
+        same(noInputs(r.w.bench), noInputs(w.bench), `${m.id}: the bench`);
+        assert.deepStrictEqual(noIds(r.w.program), noIds(w.program), `${m.id}: the program`);
+        same(r.w.power, { usb: true, batt: false }); same(r.w.got, {}); assert(!('pyText' in r.w));
+        r.w.bench.parts.forEach((p) => same(p.input, SB.PARTS[p.type].input || {}, 'each part gets its starting knob and sensor positions'));
+        const ids = SB.flat(r.w.program).map((b) => b.id); assert.strictEqual(new Set(ids).size, ids.length, 'every block has an id of its own');
+      }
+      assert.strictEqual(SB.board.id, board === 'uno' ? 'esp32' : 'uno', 'and the board on the bench is left as it was');
+    }
+  });
+
+  await test('Projects: what is written out, and what is left out', () => {
+    SB.useBoard('esp32');
+    const w = { bench: { parts: [SB.makePart('led', 'a', { x: 20, y: 18 }, { color: 'blue', mirror: true }), SB.makePart('knob', 'k', { x: 200, y: 18 }), SB.makePart('oled', 's1', { x: 300, y: 18 }, { n: 1 }), SB.makePart('oled', 's2', { x: 20, y: 464 }, { n: 2 })],
+      wires: [{ part: 'a', term: 'a', pin: 'GPIO4' }, { part: 'a', term: 'k', to: { part: 'k', term: 'gnd' } }] }, program: [SB.B('if', {}, [SB.B('wait')], [SB.B('print_text', { text: 'नमस्ते 👋' })])], got: { seen: 1 } };
+    w.bench.parts[1].input.value = 77;
+    const p = SB.packProject(w, 'esp32');
+    same(p, { sparkbop: 1, board: 'esp32', parts: [['a', 'led', 20, 18, { color: 'blue', mirror: 1 }], ['k', 'knob', 200, 18], ['s1', 'oled', 300, 18], ['s2', 'oled', 20, 464, { n: 2 }]],
+      wires: [['a', 'a', 'GPIO4'], ['a', 'k', 'k', 'gnd']], blocks: [['if', { cond: { k: 'button', pin: SB.board.defaults.button } }, [['wait', { secs: 1 }]], [['print_text', { text: 'नमस्ते 👋' }]]]] });
+    p.blocks[0][1].cond.pin = 'changed'; assert.notStrictEqual(w.program[0].f.cond.pin, 'changed', 'the project is a copy, not the bench itself');
+    // power: 1 is the computer, 2 the battery, 3 both
+    [[{ usb: true }, 1], [{ batt: true }, 2], [{ usb: true, batt: true }, 3], [{ usb: false, batt: false }, undefined]].forEach(([power, n]) => {
+      const out = SB.packProject(Object.assign({}, w, { power }), 'esp32'); assert.strictEqual(out.power, n);
+      same(SB.readProject(out).w.power, { usb: !!power.usb, batt: !!power.batt });
+    });
+    // Python goes in only when someone typed their own
+    const ready = SB.generate(w.program, true).map((l) => l.t).join('\n') + '\n';
+    assert(!('python' in SB.packProject(Object.assign({}, w, { pyText: ready }), 'esp32')), 'Python that the blocks would make anyway is not written out');
+    const typed = ready + '# my own note\n', back = SB.readProject(SB.packProject(Object.assign({}, w, { pyText: typed }), 'esp32'));
+    assert.strictEqual(back.w.pyText, typed); assert.strictEqual(back.w.bench.parts[1].input.value, SB.PARTS.knob.input.value, 'where the knob was turned to is not kept');
+    same(back.w.bench.parts.map((q) => [q.id, q.color, q.n, q.mirror]), [['a', 'blue', undefined, true], ['k', undefined, undefined, undefined], ['s1', undefined, undefined, undefined], ['s2', undefined, 2, undefined]]);
+    assert.strictEqual(SB.readProject(proj({ python: 'x'.repeat(100001) })).w.pyText, undefined, 'a wall of text is not Python anyone typed');
+    assert.strictEqual(SB.readProject(proj({ python: ['no'] })).w.pyText, undefined);
+  });
+
+  await test('Projects: things that are not projects are refused with words a child can act on', () => {
+    SB.useBoard('uno');
+    for (const bad of ['', 'hello', '{"half":', 'null', '[]', '7', '{}', '{"sparkbop":"1"}', null, undefined, 7, [], {}, { sparkbop: NaN }]) {
+      const r = SB.readProject(bad); assert.strictEqual(r.ok, false, JSON.stringify(bad)); assert.strictEqual(r.why, 'not'); assert.strictEqual(r.msg, 'That is not a SparkBop project.');
+    }
+    const newer = SB.readProject(proj({ sparkbop: 2 })); assert.strictEqual(newer.why, 'newer'); assert(/newer SparkBop/.test(newer.msg) && /Reload/.test(newer.msg));
+    for (const board of ['pico', 'constructor', '__proto__', 'toString', undefined, 1, ['uno']]) {
+      const r = SB.readProject(proj({ board })); assert.strictEqual(r.why, 'board', String(board)); assert(/board this SparkBop does not have/.test(r.msg));
+    }
+    assert.strictEqual(SB.board.id, 'uno');
+    assert(SB.readProject({ sparkbop: 1, board: 'uno' }).ok, 'a project with nothing in it is an empty bench');
+    same(SB.readProject({ sparkbop: 0.5, board: 'uno', parts: 'x', wires: 3, blocks: {} }).w, { bench: { parts: [], wires: [] }, program: [], got: {}, power: { usb: false, batt: false } });
+  });
+
+  await test('Projects: a bench that has been tampered with is rebuilt from the pieces that make sense', () => {
+    SB.useBoard('uno');
+    const evil = '"><img src=x onerror=alert(1)>';
+    let r = SB.readProject(proj({ board: 'esp32', parts: [
+      ['a', 'led', 20, 18, { color: 'green' }], ['b', 'led', 9999, -50, { color: evil }], ['c', 'led', 30.4, 40.6, 'not more'], ['d', 'led', 1, 2, null],
+      ['a', 'led', 1, 1], [evil, 'led', 1, 1], ['', 'led', 1, 1], [5, 'led', 1, 1], ['x'.repeat(33), 'led', 1, 1], ['e', 'laser', 1, 1], ['f', 'constructor', 1, 1], ['g', 'led', '1', 1], ['h', 'led', 1, Infinity], ['i', 'led', 1], 'part', null, [],
+      ['s1', 'oled', 0, 0], ['s2', 'oled', 0, 0], ['s3', 'oled', 0, 0, { n: 2 }],
+    ] }));
+    same(r.w.bench.parts.map((p) => [p.id, p.type, p.x, p.y, p.color, p.n]), [['a', 'led', 20, 18, 'green', undefined], ['b', 'led', SB.VIEW.w - SB.PARTS.led.w, 0, 'red', undefined], ['c', 'led', 30, 41, 'red', undefined], ['d', 'led', 1, 2, 'red', undefined], ['s1', 'oled', 0, 0, undefined, undefined], ['s2', 'oled', 0, 0, undefined, 2]]);
+    assert.strictEqual(r.lost, 14, 'every piece left out is counted');
+    same(SB.readProject(proj({ board: 'esp32', parts: [['s1', 'oled', 0, 0, { n: 2 }], ['s2', 'oled', 0, 0, { n: 2 }]] })).w.bench.parts.map((p) => SB.screenNo(p.n)), [2, 1], 'two screens never share an address');
+    r = SB.readProject(proj({ parts: [['s', 'oled', 0, 0], ['a', 'led', 0, 0]] }));
+    same(r.w.bench.parts.map((p) => p.id), ['a'], 'a part this board cannot use is left out'); assert.strictEqual(r.lost, 1);
+    // wires
+    r = SB.readProject(proj({ parts: [['a', 'led', 20, 18], ['b', 'button', 200, 18]], wires: [
+      ['a', 'a', 'D8'], ['a', 'k', 'b', 'p1'], ['b', 'p2', 'GND1'],
+      ['a', 'a', 'D9'], ['b', 'p1', 'a', 'k'], ['a', 'k', 'b', 'p1'], ['a', 'a', 'a', 'a'], ['a', 'zz', 'D8'], ['zz', 'a', 'D8'], ['a', 'k', 'D99'], ['a', 'k', 'constructor'], ['a', 'k', 'b', 'zz'], ['a', 'k'], ['a', 'k', 'b', 'p1', 'more'], 'wire', null,
+    ] }));
+    same(r.w.bench.wires, [{ part: 'a', term: 'a', pin: 'D8' }, { part: 'a', term: 'k', to: { part: 'b', term: 'p1' } }, { part: 'b', term: 'p2', pin: 'GND1' }]);
+    assert.strictEqual(r.lost, 13);
+    assert.strictEqual(SB.readProject(proj({ parts: [['a', 'led', 1, 1]], wires: [['a', 'a', 'GPIO4']] })).w.bench.wires.length, 0, 'a pin of another board is no pin here');
+    // nobody builds this much by hand
+    const many = Array.from({ length: 205 }, (_, i) => ['p' + i, 'led', 1, 1]);
+    r = SB.readProject(proj({ parts: many, wires: Array.from({ length: 1005 }, (_, i) => ['p' + (i % 200), 'a', 'p' + ((i + 1 + Math.floor(i / 200)) % 200), 'k']) })); // 1005 different wires between the first 200
+    assert.strictEqual(r.w.bench.parts.length, 200); assert.strictEqual(r.w.bench.wires.length, 1000); assert.strictEqual(r.lost, 10);
+  });
+
+  await test('Projects: a program that has been tampered with keeps its shape and loses only what is wrong', () => {
+    SB.useBoard('uno');
+    const evil = '"><img src=x onerror=alert(1)>', one = (blocks, board) => SB.readProject(proj({ blocks, board: board || 'uno' }));
+    const f = (type, fields, board) => one([[type, fields]], board).w.program[0].f;
+    // every kind of box in a block: a good value stays, anything else becomes what a fresh block has
+    same(f('pin_on', { pin: 'D7', state: 'off' }), { pin: 'D7', state: 'off' });
+    same(f('pin_on', { pin: 'A0', state: 'maybe', extra: evil }), SB.B('pin_on').f, 'an analog pin is not a digital pin, and extra boxes are dropped');
+    same(f('pin_on', { pin: 'GPIO4' }), SB.B('pin_on').f); same(f('pin_on', null), SB.B('pin_on').f); same(f('pin_on', 'f'), SB.B('pin_on').f);
+    same(f('tone', { note: 'G4', pin: 'D3' }), { note: 'G4', pin: 'D3' }); same(f('tone', { note: 'constructor' }), SB.B('tone').f);
+    same(f('wait', { secs: 2.5 }), { secs: 2.5 }); for (const secs of ['2', NaN, Infinity, null, [3]]) same(f('wait', { secs }), { secs: 1 });
+    same(f('print_text', { text: evil }), { text: evil }, 'words are kept as words: the page shows them as text, never as markup');
+    assert.strictEqual(f('print_text', { text: 'x'.repeat(500) }).text.length, 200); same(f('print_text', { text: 5 }), { text: 'hello' });
+    same(f('change_var', { name: 'my_total2', by: -3 }), { name: 'my_total2', by: -3 });
+    for (const name of [evil, '', '2fast', 'a b', 'x'.repeat(25), 7, null]) same(f('change_var', { name }), { name: 'count', by: 1 }, 'a name must be a plain Python name: ' + name);
+    same(f('motor', { a: 'D5', b: 'D6', dir: 'backward', value: { k: 'num', v: 30 } }), { a: 'D5', b: 'D6', dir: 'backward', value: { k: 'num', v: 30 } }); assert.strictEqual(f('motor', { dir: 'up' }).dir, 'forward');
+    // values: each kind keeps only what that kind holds
+    const v = (value) => f('print_val', { value }).value;
+    same(v({ k: 'num', v: 4, pin: 'D2' }), { k: 'num', v: 4 }); same(v({ k: 'num', v: 'four' }), { k: 'num', v: 50 });
+    for (const k of ['knob', 'light', 'joy']) { same(v({ k, pin: 'A3' }), { k, pin: 'A3' }); same(v({ k, pin: 'D3' }), { k, pin: SB.board.defaults.adc }); }
+    for (const k of ['temp', 'humid']) { same(v({ k, pin: 'D6' }), { k, pin: 'D6' }); same(v({ k, pin: 'A1' }), { k, pin: SB.board.defaults.dht }); }
+    same(v({ k: 'dist', trig: 'D4', echo: 'D5' }), { k: 'dist', trig: 'D4', echo: 'D5' }); same(v({ k: 'dist', trig: evil }), SB.KIND_DEFAULT.dist());
+    same(v({ k: 'var', name: 'level' }), { k: 'var', name: 'level' }); same(v({ k: 'var', name: evil }), { k: 'var', name: 'count' });
+    for (const bad of [{ k: 'button', pin: 'D2' }, { k: 'constructor' }, { k: 5 }, {}, null, 'num', 4, [1]]) same(v(bad), SB.B('print_val').f.value, 'not a value: ' + JSON.stringify(bad));
+    // questions
+    const q = (cond) => f('if', { cond }).cond;
+    same(q({ k: 'motion', pin: 'D4' }), { k: 'motion', pin: 'D4' }); same(q({ k: 'button', pin: 'A0' }), { k: 'button', pin: SB.board.defaults.button });
+    same(q({ k: 'cmp', a: { k: 'var', name: 'speed' }, op: '>', b: { k: 'num', v: 9 } }), { k: 'cmp', a: { k: 'var', name: 'speed' }, op: '>', b: { k: 'num', v: 9 } });
+    same(q({ k: 'cmp', a: { k: 'cmp' }, op: '<>', b: evil }), SB.KIND_DEFAULT.cmp(), 'a compare holds two values and one of the three signs');
+    for (const bad of [{ k: 'num', v: 1 }, { k: 'toString' }, null, 'cmp']) same(q(bad), SB.B('if').f.cond);
+    // the ESP32's own blocks
+    same(f('rgb', { color: 'purple' }, 'esp32'), { color: 'purple' }); same(f('rgb', { color: evil }, 'esp32'), { color: 'green' });
+    same(f('oled_box', { fill: 'filled', x: 1, y: 2, w: 3, h: 4, scr: 2 }, 'esp32'), { fill: 'filled', x: 1, y: 2, w: 3, h: 4, scr: '2' }); same(f('oled_box', { fill: 'red', scr: evil }, 'esp32'), SB.B('oled_box').f);
+    assert.strictEqual(f('pin_on', { pin: 'GPIO5' }, 'esp32').pin, 'GPIO5');
+    // the shape of the program
+    let r = one([['forever', {}, [['if', {}, [['wait', { secs: 2 }]], [['print_text', { text: 'no' }]]], ['laser', {}], ['rgb', {}]]], ['wait', {}, [['wait', {}]]], ['repeat', { times: 4 }], ['if'], 'block', null, [], ['constructor', {}]]);
+    same(noIds(r.w.program), noIds([SB.B('forever', {}, [SB.B('if', {}, [SB.B('wait', { secs: 2 })], [SB.B('print_text', { text: 'no' })])]), SB.B('wait'), SB.B('repeat', { times: 4 }), SB.B('if')]));
+    assert.strictEqual(r.lost, 6, 'unknown blocks, and blocks this board does not have, are left out and counted');
+    assert(one([['rgb', {}]], 'esp32').w.program.length === 1);
+    let nest = [['wait', {}]]; for (let i = 0; i < 40; i++) nest = [['forever', {}, nest]];
+    r = one(nest); let deep = 0; for (let b = r.w.program[0]; b; b = b.body && b.body[0]) deep++;
+    assert.strictEqual(deep, 30, 'blocks nested deeper than anyone nests them are cut off'); assert.strictEqual(r.lost, 1);
+    r = one(Array.from({ length: 2003 }, () => ['wait', {}])); assert.strictEqual(r.w.program.length, 2000); assert.strictEqual(r.lost, 3);
+    // whatever comes in, the Python made from it is plain Python
+    const code = SB.generate(one([['set_var', { name: evil, value: { k: 'var', name: evil } }], ['print_text', { text: evil }]]).w.program).map((l) => l.t).join('\n');
+    assert(SB.parsePy(code).ok, code);
+  });
+
+  await test('Links: any text survives the trip through a link, and letters that are not a project are refused', () => {
+    SB.useBoard('uno');
+    for (const t of ['', 'a', 'ab', 'abc', 'abcd', 'abcde', '{"k":[1,2,3]}', 'नमस्ते दुनिया', '👋🏽 ¿qué tal? ß', '\u0000\u007f\uffff', Array.from({ length: 300 }, (_, i) => String.fromCharCode(32 + (i * 37) % 2000)).join('')]) {
+      const link = SB.toLinkText(t);
+      assert(/^[\w-]*$/.test(link), 'only letters that are safe in an address: ' + link);
+      assert.strictEqual(SB.fromLinkText(link), t);
+    }
+    assert.strictEqual(SB.toLinkText('any carnal pleas'), 'YW55IGNhcm5hbCBwbGVhcw'); assert.strictEqual(SB.toLinkText('\u00fb\u00ff'), 'w7vDvw', 'the standard alphabet, with - and _ for + and /');
+    assert.strictEqual(SB.toLinkText('>>>???'), 'Pj4-Pz8_');
+    for (const bad of ['abc=', 'ab cd', 'a+b/', 'abcde', 'a', '_w', '____', null, undefined, 5, ['ab']]) assert.strictEqual(SB.fromLinkText(bad), null, String(bad));
+    // the end of an address
+    assert.strictEqual(SB.linkProject(''), null); assert.strictEqual(SB.linkProject('#top'), null); assert.strictEqual(SB.linkProject('#up=1'), null); assert.strictEqual(SB.linkProject(undefined), null);
+    const w = solved(SB.MISSIONS[2]), link = SB.projectLink('https://sparkbop.com/', w, 'uno'), tail = link.slice(link.indexOf('#'));
+    assert(link.startsWith('https://sparkbop.com/#p=') && link.length < 1200, 'a mission-sized project makes a link of ' + link.length + ' letters');
+    assert(SB.linkProject(tail).ok); assert(SB.linkProject('#tab=2&p=' + tail.slice(3) + '&more=1').ok, 'other things in the address do not get in the way');
+    for (const broken of ['#p=', '#p=abc', '#p=' + tail.slice(3, 40), '#p=' + tail.slice(3, -1) + '!', '#p=' + SB.toLinkText('{"not":"a project"}'), '#p=' + tail.slice(3).replace(/./g, 'A')]) {
+      const r = SB.linkProject(broken); assert.strictEqual(r.ok, false, broken); assert(/That link did not open/.test(r.msg) && /Ask for the link again/.test(r.msg), r.msg);
+    }
+    const newer = SB.linkProject('#p=' + SB.toLinkText(JSON.stringify(proj({ sparkbop: 9 })))); assert(/newer SparkBop/.test(newer.msg), 'a link from a newer version says so');
+    assert(SB.LINK_MOST >= 2000);
+  });
+
+  await test('SB.onBoard puts the bench\'s own board back, even when the work inside goes wrong', () => {
+    SB.useBoard('uno');
+    assert.strictEqual(SB.onBoard('esp32', () => SB.board.id + ':' + SB.DPINS[0]), 'esp32:' + SB.BOARDS.esp32.dpins[0]); assert.strictEqual(SB.board.id, 'uno');
+    assert.throws(() => SB.onBoard('esp32', () => { throw new Error('oops'); }), /oops/); assert.strictEqual(SB.board.id, 'uno');
+  });
+
+  await test('Undo: two moments are the same when only knobs, block ids or ready-made Python differ', () => {
+    SB.useBoard('uno');
+    const w = solved(SB.MISSIONS.find((m) => m.id === 'dimmer')), a = SB.snapshot(w, 'uno');
+    const again = (change) => { const c = SB.clone(w); change(c); return SB.snapshot(c, 'uno').same === a.same; };
+    assert(again(() => {}));
+    assert(again((c) => { c.bench.parts.forEach((p) => { p.input = { value: 3, pressed: true }; }); }), 'turning a knob is not a change');
+    assert(again((c) => { SB.reId(c.program); }), 'nor are new ids on the same blocks');
+    assert(again((c) => { c.pyText = SB.generate(c.program, true).map((l) => l.t).join('\n') + '\n'; }), 'nor is Python that matches the blocks');
+    assert(again((c) => { c.got = { seen: true }; }), 'nor is what a mission has seen');
+    assert(again((c) => { delete c.power; c.power = { usb: true }; }));
+    assert(!again((c) => { c.bench.parts[0].x += 1; }), 'moving a part is');
+    assert(!again((c) => { c.bench.parts[0].mirror = !c.bench.parts[0].mirror; })); assert(!again((c) => { c.bench.wires.pop(); })); assert(!again((c) => { c.program[0].body.pop(); }));
+    assert(!again((c) => { c.program.push(SB.B('wait')); })); assert(!again((c) => { c.power = { usb: false, batt: true }; })); assert(!again((c) => { c.pyText = '# typed\n'; }));
+    // what Undo puts back: the bench without its knob positions, the program, the Python and the power, all as copies
+    w.pyText = '# typed\n'; w.got = { lit: 2 }; delete w.power;
+    const s = SB.snapshot(w, 'uno');
+    same(s.keep, { bench: JSON.parse(JSON.stringify(w.bench, (k, v) => (k === 'input' ? undefined : v))), program: w.program, pyText: '# typed\n', power: {} }); same(s.got, { lit: 2 });
+    s.keep.program[0].type = 'changed'; s.got.lit = 9; assert.strictEqual(w.program[0].type, 'forever'); assert.strictEqual(w.got.lit, 2);
+    delete w.got; same(SB.snapshot(w, 'uno').got, {});
+  });
+
+  await test('Undo: steps back and forward, joins a run of keystrokes into one step, and forgets the far past', () => {
+    const h = new SB.History(3), at = (n) => ({ same: 's' + n, n });
+    same(h.can('a'), { undo: false, redo: false }); assert.strictEqual(h.undo('a'), null); assert.strictEqual(h.redo('a'), null);
+    assert.strictEqual(h.note('a', at(0), false, 0), false, 'the first look at a bench is where it starts, not a change');
+    assert.strictEqual(h.note('a', Object.assign(at(0), { fresh: true }), false, 5), false, 'no change, no step');
+    assert.strictEqual(h.lists.a.cur.fresh, true, 'but the newest look is the one kept');
+    assert.strictEqual(h.note('a', at(1), false, 10), true); assert.strictEqual(h.note('a', at(2), false, 20), true);
+    same(h.can('a'), { undo: true, redo: false });
+    assert.strictEqual(h.undo('a').n, 1); assert.strictEqual(h.undo('a').n, 0); assert.strictEqual(h.undo('a'), null, 'nothing before the start');
+    same(h.can('a'), { undo: false, redo: true });
+    assert.strictEqual(h.redo('a').n, 1); assert.strictEqual(h.redo('a').n, 2); assert.strictEqual(h.redo('a'), null);
+    assert.strictEqual(h.undo('a').n, 1); h.note('a', at(5), false, 30);
+    same(h.can('a'), { undo: true, redo: false }, 'a new change after stepping back drops the steps that were ahead');
+    assert.strictEqual(h.undo('a').n, 1);
+    // each bench has its own list
+    h.note('b', at(0), false, 0); h.note('b', at(1), false, 1); assert.strictEqual(h.undo('b').n, 0); same(h.can('a'), { undo: true, redo: true });
+    // keystrokes
+    const k = new SB.History();
+    assert.strictEqual(k.most, 100);
+    k.note('p', at(0), false, 0);
+    k.note('p', at(1), true, 1000); k.note('p', at(2), true, 1400); k.note('p', at(3), true, 3800);
+    assert.strictEqual(k.lists.p.undo.length, 1, 'keys pressed one soon after another are a single step');
+    k.note('p', at(4), true, 6400); assert.strictEqual(k.lists.p.undo.length, 2, 'a pause starts a new step');
+    k.note('p', at(5), false, 6500); k.note('p', at(6), true, 6600); assert.strictEqual(k.lists.p.undo.length, 4, 'a different kind of change is never joined on, nor joined to');
+    assert.strictEqual(k.undo('p').n, 5); k.note('p', at(7), true, 6700); assert.strictEqual(k.lists.p.undo.length, 4, 'and stepping back ends the run');
+    assert.strictEqual(k.undo('p').n, 5); assert.strictEqual(k.undo('p').n, 4); assert.strictEqual(k.undo('p').n, 3); assert.strictEqual(k.undo('p').n, 0);
+    // settle: what the page ended up showing after a step replaces what it was given, and is not a step itself
+    k.settle('p', at(99)); assert.strictEqual(k.lists.p.cur.n, 99); assert.strictEqual(k.redo('p').n, 3); assert.strictEqual(k.undo('p').n, 99);
+    // only the newest few steps are kept
+    const few = new SB.History(3); for (let i = 0; i < 10; i++) few.note('x', at(i), false, i);
+    same([few.undo('x').n, few.undo('x').n, few.undo('x').n, few.undo('x')], [8, 7, 6, null]);
+  });
 
   console.log(`SparkBop tests: ${passed} passed, ${failed} failed`);
   if (failures.length) {
