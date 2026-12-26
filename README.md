@@ -18,11 +18,23 @@ A browser app where kids wire up a microcontroller board, program it with drag-a
 - **Bench check** – pressing Run first checks the wiring and explains, in plain words, what is wrong (for example an LED that is in backwards).
 - **19 guided missions** – eleven on the UNO-style board (Blink, First wire, Traffic light, Doorbell, Dimmer knob, Night light, Parking sensor, Robot gate, Colour mixer, Thermometer, Cooling fan) and eight on the ESP32-S3 (Meet the ESP32, Pins by number, Hello screen, Counter, Knob meter, Day or night, the advanced Two screens, one chain, and Stick signals). Each step ticks itself off when the wiring, the code, or the behaviour is right. An unticked coding step says what is still missing.
 - **Free build** – an open bench with a parts drawer.
+- **Undo and Redo** – two buttons in the top bar take back the last change and put it back: a part, a wire, a move, a block, a number typed in a block, typed Python, Tidy, “Show me the answer”, “Start over” and a cleared bench. Each mission, and Free build on each board, keeps its own steps until the page is closed. Ctrl+Z and Ctrl+Y (Cmd on a Mac) do the same.
+- **Save & share** – one button, three choices. *Save to a file* downloads the bench and program as a small `.json` file. *Open a file* brings one back. *Copy a link* copies an address that holds the whole project, to send to a friend. A project that is opened always lands in Free build, so a mission in progress is never touched, and the app asks first if it would replace Free build work. See “Projects, files and links” below.
 - **Take a tour** – the round **?** button in the top bar walks through each area of the page, one spotlight at a time.
 - **Part info** – every part has its own **i** button. It explains what the part does, what each leg is for, and whether it deals in analog or digital signals.
 - **Meet the board** – the **Board** button on the bench labels each part of the board; click a number to read about it.
 
-Progress and the free-build bench are saved in the browser (localStorage), per device.
+Progress and the free-build bench are saved in the browser (localStorage), per device. To move work to another device, or to hand it to someone, use Save & share.
+
+## Projects, files and links
+
+A project is one bench and its program: the board, the parts and where they sit, the wires, the blocks, any Python that was typed by hand, and which power source is plugged in. It does not hold knob or sensor positions or mission progress, and it holds nothing about the person who made it beyond the words they typed into the program.
+
+**A file** is that project as text (JSON). **A link** is the same text put after the `#` in the address, for example `https://sparkbop.com/#p=eyJzcGFya2Jv...`. Browsers never send that part of an address to a web server, so nothing is uploaded or stored anywhere: the link itself is the project, and anyone who has the link has the project. A mission-sized project makes a link of a few hundred letters. A very large one gets the message “too big for a link” and should be sent as a file.
+
+**Opening one.** Nothing in a file or link is used as it stands. Every part, wire, block and value is checked against what this version knows and built afresh from the pieces that pass; anything else is left out, and the page says so. That is what makes it safe to open a link from a stranger, and it also means a project from a newer SparkBop opens with whatever this one understands. After a link has been opened it is taken out of the address, so reloading the page does not open it again over later work.
+
+The code for all of this is `js/project.js`.
 
 ## Try it on your computer
 
@@ -53,6 +65,7 @@ Every later commit to `main` updates the live site.
 | `js/sim.js` | Pin states, how parts react, wiring checks, the block runner |
 | `js/missions.js` | The guided missions |
 | `js/py.js` | Reads typed MicroPython back into blocks, with beginner-friendly error messages |
+| `js/project.js` | Projects: writing a bench and program out for a file or a link, reading one back in safely, and the steps behind Undo and Redo |
 | `tests/` | Automated tests and the coverage tool (see Tests below) |
 | `count.php` | The anonymous counter and its totals page, for a host that runs PHP (see Counts below) |
 | `tools/deploy.sh`, `deploy.config` | Uploads a branch to the web host |
@@ -80,8 +93,8 @@ Two suites check the app. Run both before you deploy.
 
 | Command | What it checks | Needs |
 |---|---|---|
-| `node tests/test.js` | The logic, with no browser: boards, parts, blocks, the MicroPython generator and reader, the simulator, the bench check and every mission | Node only |
-| `node tests/ui.test.js` | The page itself in a real browser: clicking, dragging, wiring, typing Python, running, sound, saving and reloading. Runs in Chromium (Chrome and Edge); add `--browser=firefox` or `--browser=webkit` (Safari's engine) for the other two | Playwright (see below) |
+| `node tests/test.js` | The logic, with no browser: boards, parts, blocks, the MicroPython generator and reader, the simulator, the bench check, every mission, and projects (written out, read back, and tampered with) | Node only |
+| `node tests/ui.test.js` | The page itself in a real browser: clicking, dragging, wiring, typing Python, running, sound, saving and reloading, Undo and Redo, and saving, opening and sharing projects. Runs in Chromium (Chrome and Edge); add `--browser=firefox` or `--browser=webkit` (Safari's engine) for the other two | Playwright (see below) |
 | `node tests/coverage.js` | How much of `js/` the first suite runs. Add `--detail` to list code that never ran, `--min=100` to fail below 100% | Node only |
 | `node tests/count.test.js` | `count.php`: what it accepts, what it refuses, that totals cannot be read without the key, and the sums on the totals page | PHP 7.2 or newer (skipped without it) |
 | `node tests/ui.test.js --coverage` | The same for the browser suite. `--min=100` fails if `js/app.js` is not fully covered; `--only=wire` runs just the tests with "wire" in their name | Playwright |

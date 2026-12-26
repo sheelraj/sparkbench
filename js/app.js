@@ -37,6 +37,7 @@
   SB.useBoard(store.board);
   let saveTimer = null;
   function save() {
+    remember(); // every change is saved, so this is also where Undo learns about it
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* ignore */ } }, 300);
   }
@@ -366,7 +367,9 @@
   document.querySelectorAll('.expand-btn').forEach((btn) => btn.addEventListener('click', () =>
     setExpanded(btn.getAttribute('aria-pressed') === 'true' ? null : btn.dataset.expand)));
   document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape' || e.target.closest('input, select')) return;
+    if (e.key !== 'Escape') return;
+    if (!sheet.hidden) return closeSheet();
+    if (e.target.closest('input, select')) return;
     if (guideAt >= 0) showGuide(-1); else setExpanded(null);
   });
 
@@ -415,6 +418,7 @@
     { el: '#boardPick', t: 'Choose a board', d: () => 'Pick which board is on the bench. Each board has its own missions and its own Free build bench.' },
     { el: '#editorSeg', t: 'Blocks or Python', d: () => 'Choose how to write your program. Build it from blocks, or type the Python yourself and watch the blocks follow.' },
     { el: '.seg', t: 'Missions or Free build', d: () => 'Missions teach you one idea at a time. Free build is an open bench for your own inventions.' },
+    { el: '#keepTools', t: 'Undo, save and share', d: () => 'Undo takes back your last change, and Redo puts it back. Save & share keeps your work in a file, or makes a link you can send to a friend.' },
     { el: '#runBtn', t: 'Run', d: () => 'Starts your program on the board. Press it again to stop.' },
   ];
   let guideAt = -1;
@@ -544,6 +548,7 @@
       programChanged(true);
     } else if (t.dataset.p) {
       setPath(f.b.f, t.dataset.p, t.type === 'number' ? parseFloat(t.value) || 0 : t.value);
+      softEdit = true;
       programChanged(false);
     }
   }
@@ -700,6 +705,7 @@
     $('#tidyCodeBtn').disabled = !!pyErr;
     renderEditor(); save(); refreshSteps();
   }
+  function syncTyped() { clearTimeout(pyTimer); applyPy(edText.value); } // make the blocks match what has just been typed, without waiting
   function loadEditor() { // on entering Python mode, or changing mission while in it
     const w = ws();
     if (w.pyText == null) w.pyText = SB.generate(w.program, true).map((l) => l.t).join('\n') + '\n';
@@ -731,7 +737,7 @@
     ws().pyText = edText.value;
     renderEditor();
     clearTimeout(pyTimer);
-    pyTimer = setTimeout(() => applyPy(edText.value), 350);
+    pyTimer = setTimeout(() => { softEdit = true; applyPy(edText.value); }, 350);
   });
   edText.addEventListener('keydown', (e) => {
     const s = edText.selectionStart, en = edText.selectionEnd, v = edText.value;
@@ -822,8 +828,8 @@
     const w = ws();
     outEl.innerHTML = '';
     if (!powered()) { log(`The board has no power, so nothing can run. On the bench, click the computer (USB cable) or the ${SB.board.plugs.alt.label.toLowerCase()} to plug it in.`, 'warn'); showTab('out'); return; }
-    if (pyMode()) { // make sure the blocks match what has just been typed
-      clearTimeout(pyTimer); applyPy(edText.value);
+    if (pyMode()) {
+      syncTyped();
       if (pyErr) { log(`Your Python has a problem on line ${pyErr.line}, so it cannot run yet. ${pyErr.msg}`, 'warn'); showTab('out'); return; }
     }
     if (!w.program.length) { log(pyMode() ? 'Your program does not do anything yet. Type some code first.' : 'Your program is empty. Drag some blocks in first.', 'warn'); showTab('out'); return; }
@@ -1023,6 +1029,142 @@
   $('#modeMission').addEventListener('click', () => setMode('mission'));
   $('#modeFree').addEventListener('click', () => setMode('free'));
 
+  /* ---------- undo and redo ----------
+     save() runs after every change, so that is where each new version of the bench and program is noted; nothing
+     else has to remember to ask. Every bench has its own list: each mission, and Free build on each board. The
+     lists last until the page is closed. */
+  const past = new SB.History(100), undoBtn = $('#undoBtn'), redoBtn = $('#redoBtn');
+  let softEdit = false, stepping = false; // softEdit: the change being saved is one more keystroke in a box
+  const benchKey = () => (store.mode === 'free' ? 'free:' + store.board : 'm:' + mission().id);
+  function remember() {
+    const soft = softEdit;
+    softEdit = false;
+    if (stepping) return;
+    past.note(benchKey(), SB.snapshot(ws(), store.board), soft, Date.now());
+    showHistory();
+  }
+  function showHistory() { const can = past.can(benchKey()); undoBtn.disabled = !can.undo; redoBtn.disabled = !can.redo; }
+  function stepTo(snap) { // put an earlier or later version back on the bench
+    if (!snap) return;
+    stop();
+    const w = ws(), k = SB.clone(snap.keep), was = {};
+    w.bench.parts.forEach((p) => { was[p.id] = p.input; });
+    k.bench.parts.forEach((p) => { p.input = was[p.id]; }); // knobs and sliders stay where they are now; a part that comes back gets fresh ones
+    w.bench = k.bench; w.program = k.program; w.power = k.power;
+    if (k.pyText == null) delete w.pyText; else w.pyText = k.pyText;
+    w.got = Object.assign({}, snap.got, w.got); // what a mission has already seen happen stays seen
+    stepping = true; renderAll(); stepping = false;
+    past.settle(benchKey(), SB.snapshot(ws(), store.board)); // the page may have tidied what it was given
+    showHistory();
+  }
+  function step(way) {
+    if (pyMode()) syncTyped(); // Python typed a moment ago is a change too
+    stepTo(past[way](benchKey()));
+  }
+  undoBtn.addEventListener('click', () => step('undo'));
+  redoBtn.addEventListener('click', () => step('redo'));
+  document.addEventListener('keydown', (e) => { // Ctrl+Z and Ctrl+Y (Cmd on a Mac), except in a text box, where they belong to the typing
+    const k = (e.ctrlKey || e.metaKey) && !e.altKey ? e.key.toLowerCase() : '';
+    if ((k !== 'z' && k !== 'y') || e.target.closest('input, textarea, select') || !sheet.hidden) return;
+    e.preventDefault();
+    step(k === 'y' || e.shiftKey ? 'redo' : 'undo');
+  });
+
+  /* ---------- save and share ----------
+     One card with three jobs: save the bench and program to a file, open such a file, or copy a link that holds
+     them (js/project.js says what goes in and how it is checked on the way back). A project that is opened always
+     lands in Free build, on the board it was made for, so a mission in progress is never touched. */
+  const sheet = $('#sheet'), sheetCard = $('#sheetCard'), fileIn = $('#fileIn'), toastEl = $('#toast'), shareBtn = $('#shareBtn');
+  let waiting = null, toastTimer = null; // waiting: a project that needs a yes before it takes a bench's place
+  function toast(text) {
+    toastEl.textContent = text; toastEl.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toastEl.hidden = true; }, 7000);
+  }
+  function showSheet(html) {
+    sheetCard.innerHTML = '<button type="button" class="card-x" data-s="close" aria-label="Close">×</button>' + html;
+    sheet.hidden = false;
+    sheetCard.querySelector('[data-s]:not(.card-x)').focus();
+  }
+  function closeSheet() { sheet.hidden = true; waiting = null; shareBtn.focus(); }
+  const sheetSay = (text) => { $('#sheetNote').textContent = text; };
+  const SHARE = [
+    ['save', 'Save to a file', 'Keeps a copy on this computer or tablet.'],
+    ['open', 'Open a file', 'Brings back a project that was saved.'],
+    ['link', 'Copy a link', 'Send it to a friend. The link opens this bench and program.'],
+  ];
+  shareBtn.addEventListener('click', () => {
+    const m = mission();
+    if (pyMode()) syncTyped();
+    showSheet(`<h2 id="sheetTitle">Save and share</h2><p class="sheet-what">${esc(m ? `Your work on “${m.title}”` : 'Your Free build bench')}, ${esc(SB.board.name)} board</p>` +
+      `<div class="acts">${SHARE.map(([k, t, d]) => `<button type="button" class="act" data-s="${k}"><b>${t}</b><span>${d}</span></button>`).join('')}</div>` +
+      '<p id="sheetNote" class="sheet-note" role="status"></p><input id="sheetLink" class="sheet-link" readonly aria-label="Link to this project" hidden>' +
+      '<p class="sheet-small">A file or a link holds your bench and your program, with any words you typed into it. It holds nothing else about you.</p>');
+  });
+  function saveFile() {
+    const m = mission(), name = `sparkbop-${m ? m.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') : 'free-build'}.json`;
+    const a = document.createElement('a'), url = URL.createObjectURL(new Blob([JSON.stringify(SB.packProject(ws(), store.board))], { type: 'application/json' }));
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    sheetSay(`Saved as ${name}. Look where this computer or tablet keeps its downloads.`);
+  }
+  function copyLink() {
+    const link = SB.projectLink(location.href.split(/[?#]/)[0], ws(), store.board), box = $('#sheetLink');
+    box.hidden = true;
+    if (link.length > SB.LINK_MOST) return sheetSay('This project is too big for a link. Save it to a file and send the file.');
+    const byHand = () => { box.value = link; box.hidden = false; box.focus(); box.select(); sheetSay('Copy this link and send it:'); };
+    try { navigator.clipboard.writeText(link).then(() => sheetSay('Link copied. Paste it into a message to a friend.'), byHand); } catch (err) { byHand(); }
+  }
+  fileIn.addEventListener('change', () => {
+    const f = fileIn.files[0];
+    fileIn.value = ''; // so choosing the same file again still counts as a change
+    if (!f) return;
+    if (f.size > 2e6) return openProject({ ok: false, msg: 'That file is too big to be a SparkBop project.' });
+    const rd = new FileReader();
+    rd.onloadend = () => openProject(rd.error ? { ok: false, msg: 'That file could not be read. Try saving it again.' } : SB.readProject(String(rd.result)));
+    rd.readAsText(f);
+  });
+  function openProject(r) { // r: what SB.readProject made of a file or a link
+    if (!r.ok) return showSheet(`<h2 id="sheetTitle">That did not open</h2><p>${esc(r.msg)}</p><div class="row"><button type="button" class="btn" data-s="close">OK</button></div>`);
+    // their own Free build bench on that board is only replaced without asking when there is nothing on it to lose
+    const mine = store.frees[r.board] && SB.onBoard(r.board, () => repair(store.frees[r.board]));
+    const text = (w) => JSON.stringify(SB.packProject(w, r.board));
+    if (!mine || (!mine.bench.parts.length && !mine.program.length) || text(mine) === text(r.w)) return place(r);
+    waiting = r;
+    const n = r.w.bench.parts.length, b = SB.flat(r.w.program).length;
+    showSheet(`<h2 id="sheetTitle">Open this project?</h2><p>It has ${n} ${n === 1 ? 'part' : 'parts'} and ${b} ${b === 1 ? 'block' : 'blocks'}, for the ${esc(SB.BOARDS[r.board].name)} board.</p>` +
+      '<p>It will take the place of your own Free build bench on that board. Undo brings yours back, until you close this page.</p>' +
+      '<div class="row"><button type="button" class="btn soft" data-s="close">Keep mine</button><button type="button" class="btn" data-s="replace">Open it</button></div>');
+  }
+  function place(r) {
+    const mine = store.frees[r.board];
+    stop();
+    // so that Undo can bring back the bench this replaces, even if Free build has not been opened since the page loaded
+    if (mine) past.note('free:' + r.board, SB.snapshot(mine, r.board), false, 0);
+    store.mode = 'free'; store.board = r.board; store.frees[r.board] = r.w;
+    sheet.hidden = true; waiting = null;
+    renderAll();
+    toast('Opened in Free build.' + (r.lost ? ' A few pieces this SparkBop does not know were left out.' : mine && (mine.bench.parts.length || mine.program.length) ? ' Undo brings back the bench that was here.' : ''));
+  }
+  sheet.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-s]'), act = b && b.dataset.s;
+    if (e.target === sheet || act === 'close') closeSheet(); // the dark part around the card closes it too
+    else if (act === 'save') saveFile();
+    else if (act === 'open') fileIn.click();
+    else if (act === 'link') copyLink();
+    else if (act === 'replace') place(waiting);
+  });
+  /* A link to a project carries it after the # in the address. Open it once, then take it out of the address, so
+     that reloading the page does not open it a second time over whatever has been built since. */
+  function openFromAddress() {
+    const r = SB.linkProject(location.hash);
+    if (!r) return;
+    history.replaceState(null, '', location.pathname + location.search);
+    openProject(r);
+  }
+  window.addEventListener('hashchange', openFromAddress);
+
   function renderAll() {
     SB.useBoard(curBoard());
     repair(ws());
@@ -1075,6 +1217,7 @@
   }
   // Draw everything once before the clock and the redraw loop start, so they never see a half-set-up page.
   renderAll();
+  openFromAddress();
   setInterval(() => { try { tick(); } catch (e) { console.error(e); } }, 50);
   (function frame() {
     if (benchDirty) {

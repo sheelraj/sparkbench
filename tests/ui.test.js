@@ -422,19 +422,19 @@ const copiedText = () => ev(() => (window.copied != null ? window.copied : navig
     await page.click('.expand-btn[data-expand="bench"]'); await page.click('#boardInfoBtn');
     await page.click('#guideBtn');
     assert(!(await hidden('#guide'))); assert(!(await bodyHas('max-bench')), 'the tour starts from the normal view'); assert(await hidden('#tourCard'));
-    assert.strictEqual(await text('#guideCard .eyebrow'), '1 of 10'); assert.strictEqual(await text('#guideCard h2'), 'The workbench');
+    assert.strictEqual(await text('#guideCard .eyebrow'), '1 of 11'); assert.strictEqual(await text('#guideCard h2'), 'The workbench');
     assert.strictEqual(await count('#guideCard [data-g="back"]'), 0, 'no Back on the first stop');
     const inside = (card, vp) => card.l >= 0 && card.t >= 0 && card.r <= vp.w && card.b <= vp.h;
     const seen = [];
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 10; i++) {
       seen.push(await text('#guideCard h2'));
       assert(inside(await box('#guideCard'), { w: 1440, h: 900 }), `the card for “${seen[i]}” is on screen`);
       const spot = await box('#guideSpot'); assert(spot.w > 20 && spot.h > 20, 'the spotlight is on something');
       await page.click('#guideCard [data-g="next"]');
     }
-    assert(seen.includes('Your mission') && seen.includes('Blocks') && seen.includes('Choose a board'));
-    assert.strictEqual(await text('#guideCard .eyebrow'), '10 of 10'); assert.strictEqual(await text('#guideCard [data-g="next"]'), 'Done');
-    await page.click('#guideCard [data-g="back"]'); assert.strictEqual(await text('#guideCard .eyebrow'), '9 of 10');
+    assert(seen.includes('Your mission') && seen.includes('Blocks') && seen.includes('Choose a board') && seen.includes('Undo, save and share'));
+    assert.strictEqual(await text('#guideCard .eyebrow'), '11 of 11'); assert.strictEqual(await text('#guideCard [data-g="next"]'), 'Done');
+    await page.click('#guideCard [data-g="back"]'); assert.strictEqual(await text('#guideCard .eyebrow'), '10 of 11');
     await page.setViewportSize({ width: 1000, height: 620 }); await sleep(100);
     assert(inside(await box('#guideCard'), { w: 1000, h: 620 }), 'the card follows when the window changes size');
     await ev(() => window.dispatchEvent(new Event('scroll')));
@@ -803,25 +803,28 @@ const copiedText = () => ev(() => (window.copied != null ? window.copied : navig
   // what has been sent since last asked. A page that is closing may add where its learner stopped; "now" leaves those out.
   const sent = async () => { await sleep(150); return told.splice(0); };
   const sentNow = async () => (await sent()).filter((p) => !p.startsWith('stop:'));
+  /* Phrases sent in the same moment can reach the server in either order (WebKit sometimes swaps them), and a counter
+     that only adds one to a total does not care. So what arrived is compared without its order. */
+  const sentIs = (got, want, msg) => assert.deepStrictEqual([...got].sort(), [...want].sort(), msg);
   const leave = async () => { await sent(); await snap(); await page.goto(base + '/tests/blank.txt').catch(() => {}); return sent(); };
   const visit = async (query) => { await snap(); await page.goto(base + '/' + query); await page.waitForFunction(() => window.SB && window.SB.app && document.querySelector('#bench').childElementCount > 0); };
 
   await test('Counts: a first visit, then a mission started, helped, finished, and how long that took', async () => {
     await open(); await sent(); await open();
-    assert.deepStrictEqual(await sentNow(), ['visit', 'first'], 'a browser with nothing saved is a first-time visit');
+    sentIs(await sentNow(), ['visit', 'first'], 'a browser with nothing saved is a first-time visit');
     await plugIn();
-    assert.deepStrictEqual(await sent(), ['start:blink'], 'ticking the first step is what starts a mission');
+    sentIs(await sent(), ['start:blink'], 'ticking the first step is what starts a mission');
     await click('[data-act="power"][data-k="batt"]'); await page.click('#palette .pal-item[data-type="forever"]');
-    assert.deepStrictEqual(await sent(), [], 'carrying on with it says nothing more');
-    await page.click('#panel [data-do="answer"]'); assert.deepStrictEqual(await sent(), ['answer:blink']);
+    sentIs(await sent(), [], 'carrying on with it says nothing more');
+    await page.click('#panel [data-do="answer"]'); sentIs(await sent(), ['answer:blink']);
     await page.click('#panel [data-do="restart"]'); await page.click('#panel [data-do="answer"]');
-    assert.deepStrictEqual(await sent(), [], 'asking for the answer again is not counted twice, and nor is starting again');
+    sentIs(await sent(), [], 'asking for the answer again is not counted twice, and nor is starting again');
     await page.click('#runBtn'); await until(() => !!SB.app.store().done.blink, null, 15000);
-    assert.deepStrictEqual(await sent(), ['finish:blink', 'win:1'], 'the first mission a new learner finishes also says how many minutes it took');
+    sentIs(await sent(), ['finish:blink', 'win:1'], 'the first mission a new learner finishes also says how many minutes it took');
     await page.click('#panel .done-box .btn'); await plugIn();
-    assert.deepStrictEqual(await sent(), ['start:wire']);
+    sentIs(await sent(), ['start:wire']);
     await page.click('#panel [data-do="answer"]'); await page.click('#runBtn'); await until(() => !!SB.app.store().done.wire, null, 15000);
-    assert.deepStrictEqual(await sent(), ['answer:wire', 'finish:wire'], 'only the first finish is timed');
+    sentIs(await sent(), ['answer:wire', 'finish:wire'], 'only the first finish is timed');
     const tally = (await store()).tally;
     assert.deepStrictEqual(tally, { 'start:blink': 1, 'answer:blink': 1, 'start:wire': 1, 'answer:wire': 1 }, 'the notes that stop double counting stay in this browser');
     // nothing that was sent says anything about the learner or their work
@@ -831,61 +834,61 @@ const copiedText = () => ev(() => (window.copied != null ? window.copied : navig
   await test('Counts: a returning learner, Free build, and the step someone was on when they left', async () => {
     // a save from before counting existed: a visit, but not a first one, and finished missions are not counted again
     await open({ m: {}, mi: 2, mode: 'mission', board: 'uno', done: { blink: true, wire: true }, lastMi: {} });
-    assert.deepStrictEqual(await sentNow(), ['visit']);
+    sentIs(await sentNow(), ['visit']);
     assert.deepStrictEqual((await store()).tally, {});
     assert.deepStrictEqual(await leave(), [], 'leaving a mission that was never started says nothing');
     await open({ m: {}, mi: 2, mode: 'mission', board: 'uno', done: { blink: true }, lastMi: {} }); await sent();
-    await plugIn(); assert.deepStrictEqual(await sent(), ['start:traffic']);
+    await plugIn(); sentIs(await sent(), ['start:traffic']);
     assert.deepStrictEqual(await leave(), ['stop:traffic:1'], 'power is step 0, so the first unticked step is 1');
     // further in, the number moves on; a finished mission, or Free build, reports no stopping place
     await open({ m: {}, mi: 2, mode: 'mission', board: 'uno', done: {}, lastMi: {}, tally: { 'start:traffic': 1 } }); await sent();
-    await page.click('#panel [data-do="answer"]'); assert.deepStrictEqual(await sent(), ['answer:traffic'], 'already started, so only the answer is new');
+    await page.click('#panel [data-do="answer"]'); sentIs(await sent(), ['answer:traffic'], 'already started, so only the answer is new');
     assert.deepStrictEqual(await leave(), ['stop:traffic:4'], 'everything but the last step, which needs a run');
     await open({ m: {}, mi: 0, mode: 'mission', board: 'uno', done: {}, lastMi: {} }); await sent();
     await page.click('#panel [data-do="answer"]'); await page.click('#runBtn'); await until(() => !!SB.app.store().done.blink, null, 15000);
-    assert.deepStrictEqual(await sent(), ['answer:blink', 'start:blink', 'finish:blink'], 'someone who has been here before is not timed');
+    sentIs(await sent(), ['answer:blink', 'start:blink', 'finish:blink'], 'someone who has been here before is not timed');
     assert.deepStrictEqual(await leave(), [], 'a finished mission has no stopping place');
     await open({ m: {}, mi: 2, mode: 'mission', board: 'uno', done: {}, lastMi: {}, tally: { 'start:traffic': 1 } }); await sent();
-    await page.click('#modeFree'); assert.deepStrictEqual(await sent(), ['free']);
+    await page.click('#modeFree'); sentIs(await sent(), ['free']);
     await page.click('#modeMission'); await page.click('#modeFree'); await page.click('#panel [data-add="led"]');
-    assert.deepStrictEqual(await sent(), [], 'Free build is counted once each time the page is opened');
+    sentIs(await sent(), [], 'Free build is counted once each time the page is opened');
     assert.deepStrictEqual(await leave(), [], 'and leaving from Free build is not stopping a mission');
     await open({ m: {}, mi: 0, mode: 'free', board: 'esp32', done: {}, lastMi: {} });
-    assert.deepStrictEqual(await sentNow(), ['visit', 'free'], 'a page that opens in Free build counts it straight away');
+    sentIs(await sentNow(), ['visit', 'free'], 'a page that opens in Free build counts it straight away');
     // notes damaged by hand are simply started afresh
     await open({ m: {}, mi: 0, mode: 'mission', board: 'uno', done: {}, lastMi: {}, tally: 'nonsense' });
-    assert.deepStrictEqual((await store()).tally, {}); assert.deepStrictEqual(await sentNow(), ['visit']);
+    assert.deepStrictEqual((await store()).tally, {}); sentIs(await sentNow(), ['visit']);
   });
 
   await test('Counts: ?counts shows what is sent, ?counts=off stops this browser being counted', async () => {
     await open(); await sent();
     assert.strictEqual(await count('#countBox'), 0, 'no preview unless it is asked for');
     await visit('?counts');
-    assert.deepStrictEqual(await sentNow(), ['visit']);
+    sentIs(await sentNow(), ['visit']);
     assert(/^Counts previewSent as totals\. Nothing here says who you are\.visit$/.test(await text('#countBox')), await text('#countBox'));
     await plugIn();
     assert.deepStrictEqual(await ev(() => [...document.querySelectorAll('#countBox li')].map((li) => li.textContent)), ['visit', 'start:blink']);
-    assert.strictEqual(await count('#countBox'), 1, 'one box, kept up to date'); assert.deepStrictEqual(await sent(), ['start:blink']);
+    assert.strictEqual(await count('#countBox'), 1, 'one box, kept up to date'); sentIs(await sent(), ['start:blink']);
     // off: the preview still shows what would have gone, and nothing does
     await visit('?counts=off'); await sent();
     await page.click('#panel [data-do="answer"]'); await page.click('#modeFree');
     assert(/This browser is not being counted\. These would have been sent:visitanswer:blinkfree$/.test(await text('#countBox')), await text('#countBox'));
-    assert.deepStrictEqual(await sent(), []);
+    sentIs(await sent(), []);
     assert.strictEqual((await store()).tally.off, 1);
     await visit(''); await page.click('#modeMission'); await page.click('#modeFree');
-    assert.deepStrictEqual(await sent(), [], 'it stays off on later visits, with nothing in the address'); assert.strictEqual(await count('#countBox'), 0);
+    sentIs(await sent(), [], 'it stays off on later visits, with nothing in the address'); assert.strictEqual(await count('#countBox'), 0);
     assert.deepStrictEqual(await leave(), []);
     // and back on
     await visit('?board=x&counts=on');
-    assert.deepStrictEqual(await sentNow(), ['visit', 'free']); assert.strictEqual((await store()).tally.off, undefined);
+    sentIs(await sentNow(), ['visit', 'free']); assert.strictEqual((await store()).tally.off, undefined);
     assert(/Sent as totals/.test(await text('#countBox')));
-    await visit('?counts=maybe'); assert.deepStrictEqual(await sentNow(), ['visit', 'free'], 'any other word just shows the preview'); assert.strictEqual(await count('#countBox'), 1);
-    await visit('?discounts=off'); assert.deepStrictEqual(await sentNow(), ['visit', 'free'], 'a different word in the address is not ours'); assert.strictEqual(await count('#countBox'), 0);
+    await visit('?counts=maybe'); sentIs(await sentNow(), ['visit', 'free'], 'any other word just shows the preview'); assert.strictEqual(await count('#countBox'), 1);
+    await visit('?discounts=off'); sentIs(await sentNow(), ['visit', 'free'], 'a different word in the address is not ours'); assert.strictEqual(await count('#countBox'), 0);
     // a browser that will not send (an old one, or a blocker) changes nothing for the learner
     await open(); await sent();
     await ev(() => { navigator.sendBeacon = () => { throw new Error('blocked'); }; });
     await plugIn(); await page.click('#modeFree'); await page.click('#panel [data-add="led"]');
-    assert.strictEqual((await parts()).length, 1); assert.deepStrictEqual(await sent(), []);
+    assert.strictEqual((await parts()).length, 1); sentIs(await sent(), []);
     assert.strictEqual((await store()).tally['start:blink'], 1);
   });
 
@@ -1239,6 +1242,334 @@ const copiedText = () => ev(() => (window.copied != null ? window.copied : navig
     await sleep(200); // give the browser a moment to pass on what the page logged
     const reported = problems.splice(before);
     assert(reported.some((t) => /bad frame/.test(t)) && reported.some((t) => /bad tick/.test(t)), 'both failures were reported in the console: ' + reported.join(' | '));
+  });
+
+  /* ---- 16. Undo and redo ---- */
+  const canUndo = async () => !(await page.isDisabled('#undoBtn')), canRedo = async () => !(await page.isDisabled('#redoBtn'));
+  const undo = async () => { await page.click('#undoBtn'); await frame(); }, redo = async () => { await page.click('#redoBtn'); await frame(); };
+  const partIds = async () => (await parts()).map((p) => p.id);
+
+  await test('Undo and Redo: parts, wires, moves, power and Tidy each go back one step and come forward again', async () => {
+    await open(); await freeBuild();
+    assert(!(await canUndo()) && !(await canRedo()), 'nothing to take back on a bench nobody has touched');
+    assert.strictEqual(await text('#undoBtn'), 'Undo'); assert.strictEqual(await text('#redoBtn'), 'Redo');
+    const [led, knob] = await add('led', 'knob');
+    assert(await canUndo()); assert(!(await canRedo()));
+    await wire(TERM(led, 'a'), PIN('D8'));
+    // turning the knob is not a step, and Undo leaves it where it was put
+    const k = await ev((id) => { const r = document.querySelector(`[data-act="slider"][data-part="${id}"]`).getBoundingClientRect(); return { r: r.right, y: r.top + r.height / 2 }; }, knob);
+    await page.mouse.click(k.r - 1, k.y); await frame(); assert.strictEqual((await parts())[1].input.value, 100);
+    const was = (await parts())[0], start = await mid(PART(led) + ' > rect');
+    await drag(start, { x: start.x + 20, y: start.y + 190 });
+    assert.notStrictEqual((await parts())[0].y, was.y);
+    await undo(); assert.deepStrictEqual([(await parts())[0].x, (await parts())[0].y], [was.x, was.y], 'the part is back where it was');
+    assert.strictEqual((await wires()).length, 1); assert.strictEqual((await parts())[1].input.value, 100, 'the knob is still turned up');
+    await undo(); assert.strictEqual((await wires()).length, 0); assert.strictEqual(await count('#bench .wire'), 0);
+    await undo(); assert.deepStrictEqual(await partIds(), [led]);
+    await undo(); assert.deepStrictEqual(await partIds(), []); assert.strictEqual(await count('#bench .part'), 0);
+    assert(!(await canUndo())); assert(await canRedo());
+    await redo(); await redo(); assert.deepStrictEqual(await partIds(), [led, knob]);
+    assert.strictEqual((await parts())[1].input.value, 50, 'a part that comes back starts with its knob in the middle');
+    await redo(); await redo(); assert.strictEqual((await wires()).length, 1); assert.notStrictEqual((await parts())[0].y, was.y);
+    assert(!(await canRedo())); assert(await canUndo());
+    // a new change after stepping back drops the steps that were ahead
+    await undo(); await undo(); assert(await canRedo());
+    await add('buzzer'); assert(!(await canRedo()));
+    // power, Tidy, a wire taken off, a part removed and a cleared bench are all steps
+    await plugIn(); await undo(); assert(!(await ws()).power.usb, 'the plug is out again'); await redo(); assert((await ws()).power.usb);
+    await wire(TERM(led, 'a'), PIN('A0')); const messy = await parts();
+    await page.click('#tidyBtn'); assert.notDeepStrictEqual((await parts()).map((p) => [p.x, p.y]), messy.map((p) => [p.x, p.y]));
+    await undo(); assert.deepStrictEqual((await parts()).map((p) => [p.x, p.y]), messy.map((p) => [p.x, p.y]), 'Tidy is undone in one step');
+    const w = await onWire(0); await page.mouse.click(w.x, w.y); await frame(); assert.strictEqual((await wires()).length, 0);
+    await undo(); assert.strictEqual((await wires()).length, 1);
+    await click(`[data-act="delpart"][data-part="${led}"]`); assert.strictEqual((await parts()).length, 2); assert.strictEqual((await wires()).length, 0);
+    await undo(); assert.strictEqual((await parts()).length, 3); assert.strictEqual((await wires()).length, 1, 'a removed part comes back with its wires');
+    await page.click('#panel [data-do="clearBench"]'); assert.strictEqual((await parts()).length, 0);
+    await undo(); assert.strictEqual((await parts()).length, 3); assert.strictEqual(await count('#bench .part'), 3);
+    // every bench has its own steps: the other board's Free build has none yet, and this one keeps its own
+    await page.selectOption('#boardSel', 'esp32'); assert(!(await canUndo()) && !(await canRedo()));
+    await page.selectOption('#boardSel', 'uno'); assert(await canUndo()); assert(await canRedo());
+  });
+
+  await test('Undo and Redo: blocks, a number typed in a box, the answer, and Start over', async () => {
+    await open(); await plugIn();
+    await page.click('#palette .pal-item[data-type="forever"]'); await page.click('#palette .pal-item[data-type="wait"]');
+    assert.deepStrictEqual(await blocks(), ['forever', 'wait']);
+    // each key pressed in a box changes the program, but the run of keys is one step
+    await page.click('#program input[type="number"]', { clickCount: 3 }); await page.keyboard.type('2.75', { delay: 20 });
+    assert.strictEqual((await prog())[1].f.secs, 2.75); assert(/time\.sleep\(2\.75\)/.test(await text('#py')));
+    await undo(); assert.strictEqual((await prog())[1].f.secs, 1, 'one Undo takes back the whole number'); assert.strictEqual(await page.inputValue('#program input[type="number"]'), '1');
+    await redo(); assert.strictEqual((await prog())[1].f.secs, 2.75);
+    await undo(); await undo(); assert.deepStrictEqual(await blocks(), ['forever']); assert.strictEqual(await count('#program .blk'), 1); assert(!/time\.sleep/.test(await text('#py')));
+    await redo(); assert.deepStrictEqual(await blocks(), ['forever', 'wait']);
+    // a block thrown away
+    await page.click('#program .blk >> nth=1 >> .blk-x'); assert.deepStrictEqual(await blocks(), ['forever']);
+    await undo(); assert.deepStrictEqual(await blocks(), ['forever', 'wait']);
+    // "Show me the answer" by mistake
+    const mine = await ws();
+    await page.click('#panel [data-do="answer"]'); assert.deepStrictEqual(await blocks(), ['forever', 'pin_on', 'wait', 'pin_on', 'wait']);
+    await undo(); assert.deepStrictEqual(await blocks(), ['forever', 'wait']); assert.deepStrictEqual((await ws()).power, mine.power);
+    await redo(); assert.strictEqual((await blocks()).length, 5);
+    // finish the mission, press Start over by mistake, and get it all back: the work and the ticks
+    await page.click('#runBtn'); await until(() => document.querySelectorAll('#panel .step.done').length === 4, null, 8000);
+    await page.click('#panel [data-do="restart"]');
+    assert.deepStrictEqual(await blocks(), []); assert.deepStrictEqual(await steps(), [false, false, false, false]); assert(await canUndo());
+    await undo();
+    assert.strictEqual((await blocks()).length, 5); assert.deepStrictEqual(await steps(), [true, true, true, true], 'what the mission saw happen is back too');
+    assert.strictEqual(await text('#runBtn'), 'Run', 'stepping back never leaves a program running');
+    // a step back while a program runs stops it first
+    await page.click('#runBtn'); assert.strictEqual(await text('#runBtn'), 'Stop'); await undo(); assert.strictEqual(await text('#runBtn'), 'Run');
+    // another mission has its own steps; coming back, these are still here
+    await page.click('#panel .chip[data-go="1"]'); assert(!(await canUndo()) && !(await canRedo()));
+    await page.click('#panel .chip[data-go="0"]'); assert(await canUndo()); assert(await canRedo());
+  });
+
+  await test('Undo and Redo: from the keyboard, except while typing in a box or while the save card is open', async () => {
+    await open(); await freeBuild();
+    await add('led', 'buzzer'); await page.click('#palette .pal-item[data-type="print_text"]');
+    const none = () => ev(() => { if (document.activeElement) document.activeElement.blur(); });
+    await none(); await page.keyboard.press('Control+z'); await frame(); assert.deepStrictEqual(await blocks(), []);
+    await page.keyboard.press('Control+z'); await frame(); assert.strictEqual((await parts()).length, 1);
+    await page.keyboard.press('Control+y'); await frame(); assert.strictEqual((await parts()).length, 2);
+    await page.keyboard.press('Control+Shift+Z'); await frame(); assert.deepStrictEqual(await blocks(), ['print_text']);
+    await page.keyboard.press('Meta+z'); await frame(); assert.deepStrictEqual(await blocks(), [], 'the Mac key works the same');
+    await page.keyboard.press('Meta+Shift+z'); await frame(); assert.deepStrictEqual(await blocks(), ['print_text']);
+    await page.keyboard.press('Control+y'); await frame(); assert.deepStrictEqual(await blocks(), ['print_text'], 'nothing ahead: nothing happens');
+    for (const key of ['z', 'y', 'Control+Alt+z', 'Control+b', 'Shift+Z']) { await page.keyboard.press(key); await frame(); }
+    assert.deepStrictEqual(await blocks(), ['print_text'], 'other keys are left alone');
+    // in a text box Ctrl+Z belongs to the typing
+    await page.focus('#program input[type="text"]'); await page.keyboard.press('Control+z'); await frame();
+    assert.deepStrictEqual(await blocks(), ['print_text']); assert.strictEqual((await parts()).length, 2);
+    await none(); await page.click('#shareBtn'); await none(); await page.keyboard.press('Control+z'); await frame();
+    assert.deepStrictEqual(await blocks(), ['print_text'], 'and nothing changes behind the save card');
+    await page.keyboard.press('Escape'); await none(); await page.keyboard.press('Control+z'); await frame(); assert.deepStrictEqual(await blocks(), []);
+  });
+
+  await test('Undo and Redo: in the Python editor, typed code steps back and forward with its blocks', async () => {
+    await open(); await freeBuild();
+    await page.click('#palette .pal-item[data-type="forever"]'); await page.click('#palette .pal-item[data-type="wait"]');
+    await page.click('#edPython');
+    const made = await page.inputValue('#edText');
+    // a step taken in Blocks: the Python is written afresh from the blocks that come back
+    await undo(); assert.deepStrictEqual(await blocks(), ['forever']); assert(!/time\.sleep/.test(await page.inputValue('#edText')) && /while True/.test(await page.inputValue('#edText')));
+    await redo(); assert.strictEqual(await page.inputValue('#edText'), made);
+    // typing: a run of typing is one step, and the typed words come back exactly, comments and all
+    const mine = 'led = Pin("D8", Pin.OUT)\n# my own note\nwhile True:\n    led.value(1)\n    time.sleep(2)\n';
+    await typePy(mine.replace('sleep(2)', 'sleep(1)')); await typePy(mine);
+    assert.deepStrictEqual(await blocks(), ['forever', 'pin_on', 'wait']);
+    await undo(); assert.strictEqual(await page.inputValue('#edText'), made, 'one Undo takes back the typing'); assert.deepStrictEqual(await blocks(), ['forever', 'wait']);
+    await redo(); assert.strictEqual(await page.inputValue('#edText'), mine); assert.deepStrictEqual(await blocks(), ['forever', 'pin_on', 'wait']);
+    assert.strictEqual((await prog())[0].body[1].f.secs, 2);
+    // Undo pressed straight after typing, before the page has read it: the typing still counts as a step
+    await page.fill('#edText', mine + 'print("hi")\n'); await undo();
+    assert.strictEqual(await page.inputValue('#edText'), mine); await redo();
+    assert.strictEqual(await page.inputValue('#edText'), mine + 'print("hi")\n'); assert.deepStrictEqual(await blocks(), ['forever', 'pin_on', 'wait', 'print_text']);
+    // a mistake in the Python is a step like any other
+    await typePy('while True\n'); assert(!(await hidden('#edMsg')));
+    await undo(); assert.strictEqual(await page.inputValue('#edText'), mine + 'print("hi")\n'); assert(await hidden('#edMsg'), 'the complaint goes when the mistake does');
+    await sleep(500); assert.strictEqual(await page.inputValue('#edText'), mine + 'print("hi")\n', 'and nothing typed earlier comes back by itself');
+  });
+
+  /* ---- 17. Save and share ---- */
+  const sheetText = () => text('#sheetCard');
+  const LED_PROJECT = { sparkbop: 1, board: 'uno', parts: [['lamp', 'led', 40, 18, { color: 'green' }]], wires: [['lamp', 'a', 'D8'], ['lamp', 'k', 'GND1']], blocks: [['forever', {}, [['pin_on', { pin: 'D8', state: 'on' }], ['wait', { secs: 1 }]]]], power: 1 };
+  const fileOf = (what, name) => ({ name: name || 'project.json', mimeType: 'application/json', buffer: Buffer.from(typeof what === 'string' ? what : JSON.stringify(what)) });
+  /* Choose a file in the "Open a file" picker, the way a person would. The tests listen for the picker from here to
+     the end of the run: asking the browser to watch for it afresh before every click can lose a race in Firefox,
+     and then the real picker opens where nothing can answer it. */
+  let pickerOpened = null;
+  page.on('filechooser', (picker) => { const tell = pickerOpened; pickerOpened = null; if (tell) tell(picker); });
+  const openFile = async (file) => {
+    if (await hidden('#sheet')) await page.click('#shareBtn');
+    const opened = new Promise((tell, giveUp) => {
+      const wait = setTimeout(() => giveUp(new Error('“Open a file” did not open the file picker')), 10000);
+      pickerOpened = (picker) => { clearTimeout(wait); tell(picker); };
+    });
+    await page.click('#sheet [data-s="open"]');
+    await (await opened).setFiles(file); await sleep(150); await frame();
+  };
+  const linkTo = (project) => ev((p) => '#p=' + SB.toLinkText(JSON.stringify(p)), project);
+  /* load the page afresh at an address that carries a project, with a given saved state */
+  const openAt = async (tail, saved) => {
+    await open(saved);
+    await ev(() => { Storage.prototype.setItem = () => {}; }); await snap();
+    await page.goto(base + '/tests/blank.txt').catch(() => {});
+    await page.goto(base + '/' + tail);
+    await page.waitForFunction(() => window.SB && window.SB.app && document.querySelector('#bench').childElementCount > 0);
+    await frame();
+  };
+
+  await test('Save and share: the card opens and closes, and says what it will save', async () => {
+    await open();
+    assert.strictEqual(await text('#shareBtn'), 'Save & share'); assert(await hidden('#sheet')); assert(await hidden('#toast'));
+    await page.click('#shareBtn');
+    assert(!(await hidden('#sheet'))); assert.strictEqual(await text('#sheetTitle'), 'Save and share');
+    assert.strictEqual(await text('.sheet-what'), 'Your work on “Hello, blink”, UNO-style board');
+    assert.deepStrictEqual(await ev(() => [...document.querySelectorAll('#sheet .act b')].map((b) => b.textContent)), ['Save to a file', 'Open a file', 'Copy a link']);
+    assert(/holds your bench and your program, with any words you typed into it\. It holds nothing else about you\./.test(await sheetText()));
+    assert.strictEqual(await ev(() => document.activeElement.dataset.s), 'save', 'the first choice is ready for the keyboard');
+    await page.keyboard.press('Escape'); assert(await hidden('#sheet'), 'Esc closes it'); assert.strictEqual(await ev(() => document.activeElement.id), 'shareBtn', 'and the keyboard is back on the button');
+    await page.click('#shareBtn'); await page.click('#sheet .card-x'); assert(await hidden('#sheet'), 'so does the ×');
+    await page.click('#shareBtn'); await page.click('.sheet-small'); assert(!(await hidden('#sheet')), 'a click on the card itself does not');
+    await page.mouse.click(6, 6); assert(await hidden('#sheet'), 'a click on the dimmed page does');
+    // Esc with the card closed still does its other jobs
+    await page.click('.expand-btn[data-expand="bench"]'); await page.keyboard.press('Escape'); assert(!(await bodyHas('max-bench')));
+    await freeBuild('esp32'); await page.click('#shareBtn');
+    assert.strictEqual(await text('.sheet-what'), 'Your Free build bench, ESP32-S3 board');
+    const inside = await box('#sheetCard'); assert(inside.l >= 0 && inside.t >= 0 && inside.r <= 1440 && inside.b <= 900);
+    await page.setViewportSize({ width: 360, height: 520 }); const small = await box('#sheetCard');
+    assert(small.l >= 0 && small.r <= 360 && small.t >= 0 && small.b <= 520, 'the card fits a small screen');
+    await page.setViewportSize({ width: 1440, height: 900 });
+  });
+
+  await test('Save and share: “Save to a file” downloads the bench and program, named after what was saved', async () => {
+    await open(); await plugIn();
+    await page.click('#palette .pal-item[data-type="forever"]');
+    await page.click('#shareBtn');
+    let [got] = await Promise.all([page.waitForEvent('download'), page.click('#sheet [data-s="save"]')]);
+    assert.strictEqual(got.suggestedFilename(), 'sparkbop-hello-blink.json');
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(await got.path(), 'utf8')), { sparkbop: 1, board: 'uno', parts: [], wires: [], blocks: [['forever', {}, []]], power: 1 });
+    assert.strictEqual(await text('#sheetNote'), 'Saved as sparkbop-hello-blink.json. Look where this computer or tablet keeps its downloads.');
+    assert(!(await hidden('#sheet')), 'the card stays, so the message can be read');
+    await sleep(2200); // the page lets go of its copy of the file a moment later
+    await page.keyboard.press('Escape');
+    // Free build, with typed Python: the file holds the words as typed
+    await freeBuild('esp32'); const [scr] = await add('oled');
+    await page.click('#edPython'); const typed = 'import time\n# counting up\ncount = 0\nwhile True:\n    count += 1\n    time.sleep(1)\n';
+    await page.fill('#edText', typed); await page.click('#shareBtn'); // straight after typing: what is saved is what is on screen
+    [got] = await Promise.all([page.waitForEvent('download'), page.click('#sheet [data-s="save"]')]);
+    assert.strictEqual(got.suggestedFilename(), 'sparkbop-free-build.json');
+    const file = JSON.parse(fs.readFileSync(await got.path(), 'utf8')), at = (await parts())[0];
+    assert.deepStrictEqual(file, { sparkbop: 1, board: 'esp32', parts: [[scr, 'oled', at.x, at.y]], wires: [], blocks: [['forever', {}, [['change_var', { name: 'count', by: 1 }], ['wait', { secs: 1 }]]]], python: typed });
+    // and what was saved opens again
+    await page.keyboard.press('Escape'); await page.click('#panel [data-do="clearBench"]'); await page.click('#edBlocks'); await page.click('#panel [data-do="clearProg"]');
+    await openFile(fileOf(file));
+    assert.deepStrictEqual(await partIds(), [scr]); assert.deepStrictEqual(await blocks(), ['forever', 'change_var', 'wait']); assert.strictEqual((await ws()).pyText, typed);
+  });
+
+  await test('Save and share: “Copy a link” copies an address that holds the project, or shows it to copy by hand', async () => {
+    await open(); await freeBuild(); await plugIn();
+    const [led] = await add('led:yellow'); await wire(TERM(led, 'a'), PIN('D8')); await page.click('#palette .pal-item[data-type="pin_on"]');
+    await page.click('#shareBtn'); await catchCopy(); await page.click('#sheet [data-s="link"]');
+    await until(() => /Link copied/.test(document.querySelector('#sheetNote').textContent));
+    const link = await copiedText();
+    assert(link.startsWith(base + '/#p=') && /^[\w-]+$/.test(link.slice(base.length + 4)), link); assert(link.length < 600, 'a small project makes a short link: ' + link.length);
+    assert(await hidden('#sheetLink'));
+    const inLink = await ev((tail) => SB.linkProject(tail), link.slice(base.length + 1));
+    assert(inLink.ok); assert.deepStrictEqual(inLink.w.bench.parts.map((p) => [p.id, p.color]), [[led, 'yellow']]); assert.deepStrictEqual(inLink.w.power, { usb: true, batt: false });
+    // extra bits of the address (such as ?counts=off) stay out of the link
+    await page.keyboard.press('Escape'); await visit('?counts=off'); await freeBuild();
+    await page.click('#shareBtn'); await catchCopy(); await page.click('#sheet [data-s="link"]'); await until(() => /Link copied/.test(document.querySelector('#sheetNote').textContent));
+    assert((await copiedText()).startsWith(base + '/#p='));
+    // the browser will not copy: the link is shown, selected, to copy by hand
+    await ev(() => { Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('denied')) }, configurable: true }); });
+    await page.click('#sheet [data-s="link"]'); await until(() => !document.querySelector('#sheetLink').hidden);
+    assert.strictEqual(await text('#sheetNote'), 'Copy this link and send it:'); assert((await page.inputValue('#sheetLink')).startsWith(base + '/#p='));
+    assert.strictEqual(await ev(() => { const b = document.querySelector('#sheetLink'); return document.activeElement === b && b.selectionEnd - b.selectionStart === b.value.length; }), true, 'all of it is selected');
+    await page.keyboard.press('Escape'); assert(await hidden('#sheet'), 'Esc closes the card from inside the link box too');
+    await ev(() => { Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true }); });
+    await page.click('#shareBtn'); await page.click('#sheet [data-s="link"]'); assert(!(await hidden('#sheetLink')), 'a browser with no clipboard gets the same');
+    // a project too big for a link is sent as a file instead
+    await ev(() => { SB.app.ws().program = Array.from({ length: 300 }, () => SB.B('print_text', { text: 'a long line of words to print' })); });
+    await page.click('#sheet [data-s="link"]');
+    assert.strictEqual(await text('#sheetNote'), 'This project is too big for a link. Save it to a file and send the file.'); assert(await hidden('#sheetLink'));
+  });
+
+  await test('Save and share: “Open a file” puts the project in Free build, asking first if there is work to lose', async () => {
+    await open(); await plugIn(); await page.click('#palette .pal-item[data-type="forever"]');
+    const mission = await ws();
+    await openFile(fileOf(LED_PROJECT));
+    assert(await hidden('#sheet'), 'an empty Free build bench is filled without a question'); assert.strictEqual((await store()).mode, 'free');
+    assert.strictEqual(await text('#toast'), 'Opened in Free build.'); assert(!(await hidden('#toast')));
+    assert.deepStrictEqual((await parts()).map((p) => [p.id, p.type, p.x, p.y, p.color]), [['lamp', 'led', 40, 18, 'green']]);
+    assert.deepStrictEqual(await wires(), [{ part: 'lamp', term: 'a', pin: 'D8' }, { part: 'lamp', term: 'k', pin: 'GND1' }]);
+    assert.deepStrictEqual(await blocks(), ['forever', 'pin_on', 'wait']); assert.deepStrictEqual((await ws()).power, { usb: true, batt: false });
+    assert.strictEqual(await count('#bench .part'), 1); assert.strictEqual(await count('#program .blk'), 3); assert(/pin_d8\.value\(1\)/.test(await text('#py')));
+    assert(!(await canUndo()), 'there was nothing here before, so nothing to go back to');
+    assert.deepStrictEqual((await store()).m.blink.program.map((b) => b.type), mission.program.map((b) => b.type), 'the mission in progress is untouched');
+    await page.click('#runBtn'); assert(/Bench check passed/.test((await outText()).join(' ')), 'and it runs: ' + (await outText()).join(' | ')); await page.click('#runBtn');
+    // the same project again: nothing would be lost, so no question
+    await openFile(fileOf(LED_PROJECT)); assert(await hidden('#sheet')); assert.strictEqual((await parts()).length, 1);
+    // a different one: now there is work to lose
+    const other = { sparkbop: 1, board: 'uno', parts: [['b1', 'buzzer', 100, 18], ['k1', 'knob', 300, 18]], wires: [], blocks: [['wait', { secs: 3 }]] };
+    await openFile(fileOf(other));
+    assert.strictEqual(await text('#sheetTitle'), 'Open this project?'); assert(/It has 2 parts and 1 block, for the UNO-style board\./.test(await sheetText())); assert(/take the place of your own Free build bench/.test(await sheetText()));
+    assert.deepStrictEqual(await partIds(), ['lamp'], 'nothing changes until there is an answer');
+    await page.click('#sheet [data-s="close"]:not(.card-x)'); assert(await hidden('#sheet')); assert.deepStrictEqual(await partIds(), ['lamp'], '“Keep mine” keeps it');
+    await openFile(fileOf(other)); await page.click('#sheet [data-s="replace"]');
+    assert(await hidden('#sheet')); assert.deepStrictEqual(await partIds(), ['b1', 'k1']); assert.deepStrictEqual(await blocks(), ['wait']); assert(!(await ws()).power.usb);
+    assert.strictEqual(await text('#toast'), 'Opened in Free build. Undo brings back the bench that was here.');
+    await undo(); assert.deepStrictEqual(await partIds(), ['lamp'], 'Undo brings back the bench that was replaced'); assert.deepStrictEqual(await blocks(), ['forever', 'pin_on', 'wait']);
+    await redo(); assert.deepStrictEqual(await partIds(), ['b1', 'k1']);
+    await sleep(7200); assert(await hidden('#toast'), 'the message goes away by itself');
+    // a project for the other board, opened from a mission: the board changes, and that board's own bench can come back
+    await page.selectOption('#boardSel', 'esp32'); await add('oled'); await page.click('#modeMission'); await page.selectOption('#boardSel', 'uno');
+    await openFile(fileOf({ sparkbop: 1, board: 'esp32', parts: [['one', 'led', 60, 18]], wires: [], blocks: [] }));
+    assert(/It has 1 part and 0 blocks, for the ESP32-S3 board\./.test(await sheetText()));
+    await page.click('#sheet [data-s="replace"]');
+    assert.deepStrictEqual([(await store()).mode, (await store()).board], ['free', 'esp32']); assert.strictEqual(await page.inputValue('#boardSel'), 'esp32'); assert.deepStrictEqual(await partIds(), ['one']);
+    await undo(); assert.strictEqual((await parts())[0].type, 'oled');
+  });
+
+  await test('Save and share: files that are not projects, are damaged, or hold things this version does not know', async () => {
+    await open(); await freeBuild(); await add('led');
+    const refused = async (file, words) => {
+      await openFile(file);
+      assert.strictEqual(await text('#sheetTitle'), 'That did not open'); assert(words.test(await sheetText()), await sheetText());
+      assert.strictEqual((await parts()).length, 1, 'the bench is left alone');
+      await page.click('#sheet .btn'); assert(await hidden('#sheet'));
+    };
+    await refused(fileOf('my homework', 'essay.txt'), /That is not a SparkBop project\./);
+    await refused(fileOf('{"sparkbop":1,"board":"uno","parts":['), /That is not a SparkBop project\./);
+    await refused(fileOf({ sparkbop: 3, board: 'uno' }), /made with a newer SparkBop\. Reload this page/);
+    await refused(fileOf({ sparkbop: 1, board: 'mega' }), /a board this SparkBop does not have/);
+    await refused(fileOf('x'.repeat(2000001), 'huge.json'), /too big to be a SparkBop project/);
+    await ev(() => { window.realRead = FileReader.prototype.readAsText; FileReader.prototype.readAsText = function () { Object.defineProperty(this, 'error', { value: new Error('gone') }); setTimeout(() => this.onloadend(), 0); }; });
+    await refused(fileOf(LED_PROJECT), /could not be read\. Try saving it again/);
+    await ev(() => { FileReader.prototype.readAsText = window.realRead; });
+    // the picker closed with nothing chosen
+    await page.click('#shareBtn'); await ev(() => document.querySelector('#fileIn').dispatchEvent(new Event('change'))); assert.strictEqual(await text('#sheetTitle'), 'Save and share');
+    await page.keyboard.press('Escape');
+    // pieces from a newer version, or put there by hand, are left out and the rest opens
+    const evil = '"><img src=x onerror="window.pwned=1">';
+    await page.click('#panel [data-do="clearBench"]');
+    await openFile(fileOf({ sparkbop: 1, board: 'uno', parts: [['ok', 'led', 50, 18, { color: evil }], [evil, 'led', 1, 1], ['hover', 'hoverboard', 1, 1]], wires: [['ok', 'a', evil]],
+      blocks: [['set_var', { name: evil, value: { k: 'var', name: evil } }], ['print_text', { text: evil }], ['teleport', {}], ['pin_on', { pin: evil, state: evil }]] }));
+    assert.strictEqual(await text('#toast'), 'Opened in Free build. A few pieces this SparkBop does not know were left out.');
+    assert.deepStrictEqual(await partIds(), ['ok']); assert.deepStrictEqual(await blocks(), ['set_var', 'print_text', 'pin_on']);
+    assert.strictEqual(await ev(() => window.pwned), undefined, 'nothing in a file is ever run'); assert.strictEqual(await count('#program img, #bench img, #py img'), 0);
+    assert.strictEqual(await page.inputValue('#program input[type="text"]'), evil, 'words to print are shown as words');
+    assert.strictEqual((await prog())[0].f.name, 'count'); assert.deepStrictEqual((await prog())[2].f, { pin: 'D13', state: 'on' });
+  });
+
+  await test('A shared link: opens on arrival, asks before replacing work, and is used only once', async () => {
+    await open();
+    const tail = await linkTo(LED_PROJECT);
+    await openAt(tail);
+    assert.strictEqual((await store()).mode, 'free'); assert.deepStrictEqual(await partIds(), ['lamp']); assert.deepStrictEqual(await blocks(), ['forever', 'pin_on', 'wait']);
+    assert.strictEqual(await text('#toast'), 'Opened in Free build.'); assert(await hidden('#sheet'));
+    assert.strictEqual(await ev(() => location.hash), '', 'the project is taken out of the address');
+    await page.click('#panel [data-do="clearProg"]'); await reload();
+    assert.deepStrictEqual(await blocks(), [], 'so a reload does not open it again over later work'); assert.deepStrictEqual(await partIds(), ['lamp']);
+    // the rest of the address is kept
+    await openAt('?counts=off' + tail);
+    assert.strictEqual(await ev(() => location.search + '|' + location.hash), '?counts=off|'); assert.deepStrictEqual(await partIds(), ['lamp']);
+    // someone with their own Free build work is asked first
+    const own = { mode: 'mission', mi: 0, done: {}, m: {}, board: 'uno', frees: { uno: { bench: { parts: [{ id: 'mine', type: 'buzzer', x: 20, y: 18, input: {} }], wires: [] }, program: [], got: {} } } };
+    await openAt(tail, own);
+    assert.strictEqual(await text('#sheetTitle'), 'Open this project?'); assert.strictEqual((await store()).mode, 'mission', 'they stay where they were until they answer');
+    assert.strictEqual(await ev(() => location.hash), '');
+    await page.click('#sheet [data-s="close"]:not(.card-x)'); await page.click('#modeFree'); assert.deepStrictEqual(await partIds(), ['mine']);
+    await openAt(tail, own); await page.click('#sheet [data-s="replace"]');
+    assert.deepStrictEqual(await partIds(), ['lamp']); await undo(); assert.deepStrictEqual(await partIds(), ['mine'], 'and Undo gives their own bench back');
+    // a link pasted into a page that is already open
+    await open(); await ev((t) => { location.hash = t; }, tail); await until(() => SB.app.store().mode === 'free');
+    assert.deepStrictEqual(await partIds(), ['lamp']); assert.strictEqual(await ev(() => location.hash), '');
+    // a link with a piece missing, and an address with no project in it
+    await openAt(tail.slice(0, 60));
+    assert.strictEqual(await text('#sheetTitle'), 'That did not open'); assert(/That link did not open\. A piece of it may be missing\./.test(await sheetText())); assert.strictEqual((await store()).mode, 'mission');
+    await page.click('#sheet .btn'); assert(await hidden('#sheet'));
+    await openAt('#steps'); assert(await hidden('#sheet')); assert.strictEqual((await store()).mode, 'mission'); assert.strictEqual(await ev(() => location.hash), '#steps', 'an address that carries no project is left as it is');
   });
 
   /* ---- results ---- */
