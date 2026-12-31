@@ -56,7 +56,17 @@ Cloudflare can serve the site and keep the anonymous counts, on its free plan. I
 - `wrangler.jsonc` says what to publish: the site's files as they are (there is still no build step), and one small Worker that answers at `/count.php`.
 - `.assetsignore` is the list of what counts as the site: `index.html`, `css/` and `js/`. Nothing else in this folder is published. If the site ever needs another top-level file or folder, add it to that list.
 
-To set it up once, in the Cloudflare dashboard: **Workers & Pages → Create application → Import a repository**, choose this repository, name the project `sparkbop`, leave the build command empty and the deploy command as `npx wrangler deploy`, and deploy. From then on every commit to `main` is published within a minute or two, at the project's `workers.dev` address and at any domain attached to it.
+To set it up once, in the Cloudflare dashboard: **Workers & Pages → Create application → GitHub**, choose this repository, name the project `sparkbop`, keep the deploy command as `npx wrangler deploy`, and deploy. Then, in the project's **Settings → Builds**, set the branch to `live` and the build command to `node tests/test.js && node tests/worker.test.js`, and turn off builds for other branches.
+
+### Releasing
+
+Work goes into `main`. The public site is the `live` branch, and nothing reaches it by accident:
+
+1. A commit lands on `main`. GitHub runs every test, and GitHub Pages publishes `main` as the preview copy to try out.
+2. To release, move `live` up to `main`: `git push origin main:live`. Mark the release with a tag named for the day, such as `release-2026-12-31`.
+3. Cloudflare sees `live` change, runs the logic tests and the Cloudflare tests once more as its build step, and publishes only if they pass. A minute or two later it is on the project's `workers.dev` address and on any domain attached to it.
+
+To take a release back, move `live` to the earlier tag, or roll back to the earlier version in the Cloudflare dashboard.
 
 Two things belong to the Cloudflare account and not to this folder: the database that holds the totals (its id is in `wrangler.jsonc`; an id is an address, not a password), and the key for the totals page (see Counts below).
 
