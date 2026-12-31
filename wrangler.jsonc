@@ -6,6 +6,13 @@
   "name": "sparkbop",
   "main": "cloudflare/worker.mjs",
   "compatibility_date": "2026-12-30",
+  // The public addresses. Cloudflare points each one at this Worker and looks after its certificate.
+  "routes": [
+    { "pattern": "sparkbop.com", "custom_domain": true },
+    { "pattern": "www.sparkbop.com", "custom_domain": true }
+  ],
+  // Keep the workers.dev address as well, for looking at a release without going through the domain.
+  "workers_dev": true,
   "assets": {
     "directory": ".",
     // Every other address is a plain file, served without running the Worker (and free of charge).

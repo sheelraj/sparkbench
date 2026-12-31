@@ -418,7 +418,10 @@ async function test(name, fn) {
     assert(/^\d{4}-\d\d-\d\d$/.test(c.compatibility_date));
     assert.strictEqual(c.d1_databases.length, 1);
     assert.strictEqual(c.d1_databases[0].binding, 'DB'); assert(/^[0-9a-f-]{36}$/.test(c.d1_databases[0].database_id));
-    assert.deepStrictEqual(Object.keys(c).sort(), ['assets', 'compatibility_date', 'd1_databases', 'main', 'name', 'observability'], 'no secret, variable or route is set here');
+    assert.deepStrictEqual(Object.keys(c).sort(), ['assets', 'compatibility_date', 'd1_databases', 'main', 'name', 'observability', 'routes', 'workers_dev'], 'no secret or variable is set here');
+    // the public addresses: each is a whole domain handed to this Worker, never a pattern in front of some other server
+    assert.deepStrictEqual(c.routes, [{ pattern: 'sparkbop.com', custom_domain: true }, { pattern: 'www.sparkbop.com', custom_domain: true }]);
+    assert.strictEqual(c.workers_dev, true, 'naming a domain would otherwise switch the workers.dev address off');
     // Cloudflare refuses a start file that shares anything except the Worker itself
     assert.deepStrictEqual(Object.keys(start), ['default']); assert.deepStrictEqual(Object.keys(start.default), ['fetch']);
     seed();

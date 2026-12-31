@@ -68,6 +68,8 @@ Work goes into `main`. The public site is the `live` branch, and nothing reaches
 
 To take a release back, move `live` to the earlier tag, or roll back to the earlier version in the Cloudflare dashboard.
 
+The public addresses, `sparkbop.com` and `www.sparkbop.com`, are named in `wrangler.jsonc`. Their domain has to be in the same Cloudflare account, with its nameservers pointing at Cloudflare; Cloudflare then makes the DNS records and the certificates itself. To use another domain, change those two lines.
+
 Two things belong to the Cloudflare account and not to this folder: the database that holds the totals (its id is in `wrangler.jsonc`; an id is an address, not a password), and the key for the totals page (see Counts below).
 
 To try the Cloudflare version on your own computer, `npx wrangler dev` serves the site and the counter with a scratch database.
