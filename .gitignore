@@ -1,3 +1,5 @@
 Sparkbench_Deployment_Guide.pdf
 node_modules/
 count-data/
+.wrangler/
+.dev.vars

@@ -1,0 +1,7 @@
+# What Cloudflare publishes as the SparkBop website: only what is listed with "!" below.
+# Everything else in this folder (tests, tools, count.php, notes) stays out.
+# If the site ever needs a new top-level file or folder, add it here; tests/worker.test.js checks this list.
+/*
+!/index.html
+!/css
+!/js

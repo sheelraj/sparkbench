@@ -14,13 +14,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22 # the Cloudflare tests use the SQLite built into Node 22
       - name: Run automated test suite
         run: node tests/test.js
       - name: Check that the tests run every line of the logic
         run: node tests/coverage.js --min=100
       - name: Test the anonymous counter (count.php) on a real PHP
         run: php -v && node tests/count.test.js --need-php
+      - name: Test the Cloudflare side (the counter as a Worker, and what gets published)
+        run: node tests/worker.test.js --need-sqlite
 
   browser:
     name: Browser tests in ${{ matrix.browser }}

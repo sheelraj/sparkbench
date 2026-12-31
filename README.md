@@ -49,6 +49,19 @@ Open `index.html` in a browser. That is all.
 
 Every later commit to `main` updates the live site.
 
+## Put it live with Cloudflare
+
+Cloudflare can serve the site and keep the anonymous counts, on its free plan. It reads two small files here:
+
+- `wrangler.jsonc` says what to publish: the site's files as they are (there is still no build step), and one small Worker that answers at `/count.php`.
+- `.assetsignore` is the list of what counts as the site: `index.html`, `css/` and `js/`. Nothing else in this folder is published. If the site ever needs another top-level file or folder, add it to that list.
+
+To set it up once, in the Cloudflare dashboard: **Workers & Pages → Create application → Import a repository**, choose this repository, name the project `sparkbop`, leave the build command empty and the deploy command as `npx wrangler deploy`, and deploy. From then on every commit to `main` is published within a minute or two, at the project's `workers.dev` address and at any domain attached to it.
+
+Two things belong to the Cloudflare account and not to this folder: the database that holds the totals (its id is in `wrangler.jsonc`; an id is an address, not a password), and the key for the totals page (see Counts below).
+
+To try the Cloudflare version on your own computer, `npx wrangler dev` serves the site and the counter with a scratch database.
+
 ## Files
 
 | File | What it does |
@@ -69,6 +82,8 @@ Every later commit to `main` updates the live site.
 | `tests/` | Automated tests and the coverage tool (see Tests below) |
 | `count.php` | The anonymous counter and its totals page, for a host that runs PHP (see Counts below) |
 | `tools/deploy.sh`, `deploy.config` | Uploads a branch to the web host |
+| `wrangler.jsonc`, `.assetsignore` | What Cloudflare publishes: the site's files, and the Worker below (see Put it live with Cloudflare) |
+| `cloudflare/worker.mjs`, `cloudflare/counts.mjs` | The anonymous counter and its totals page again, as a Cloudflare Worker (see Counts below) |
 | `js/app.js` | The interface: bench, block editor, code view, panels |
 
 ### Adding a board
@@ -97,6 +112,7 @@ Two suites check the app. Run both before you deploy.
 | `node tests/ui.test.js` | The page itself in a real browser: clicking, dragging, wiring, typing Python, running, sound, saving and reloading, Undo and Redo, and saving, opening and sharing projects. Runs in Chromium (Chrome and Edge); add `--browser=firefox` or `--browser=webkit` (Safari's engine) for the other two | Playwright (see below) |
 | `node tests/coverage.js` | How much of `js/` the first suite runs. Add `--detail` to list code that never ran, `--min=100` to fail below 100% | Node only |
 | `node tests/count.test.js` | `count.php`: what it accepts, what it refuses, that totals cannot be read without the key, and the sums on the totals page | PHP 7.2 or newer (skipped without it) |
+| `node tests/worker.test.js` | The Cloudflare side: the same checks as `count.php` gets, run against the Worker with a real SQLite database in memory; that the two counters follow the same rules; and that Cloudflare is told to publish the site's files and nothing else | Node 22.13 or newer (skipped on an older one) |
 | `node tests/ui.test.js --coverage` | The same for the browser suite. `--min=100` fails if `js/app.js` is not fully covered; `--only=wire` runs just the tests with "wire" in their name | Playwright |
 
 To set up the browser suite once:
@@ -110,7 +126,7 @@ Leave out `firefox webkit` if you only want the default run.
 
 WebKit is the engine inside Safari. These tests run it on Linux, which catches most Safari problems, but it is not Safari on an iPad or a Mac, and nothing here tests touch yet.
 
-`npm test` runs the first suite, `npm run test:all` all three, and `npm run coverage` both with the 100% check. `npm run test:browsers` runs the browser suite in all three engines. GitHub runs all of it, in all three browsers, and the counter tests, on every push to `main` (`.github/workflows/test.yml`). A push to a branch named `ci/...` runs the same checks without touching `main`, which is how to try a risky change first. And `tools/deploy.sh` runs `tests/test.js` before it uploads anything.
+`npm test` runs the first suite, `npm run test:all` runs them all, and `npm run coverage` runs the first two with the 100% check. `npm run test:browsers` runs the browser suite in all three engines. GitHub runs all of it, in all three browsers, and both sets of counter tests, on every push to `main` (`.github/workflows/test.yml`). A push to a branch named `ci/...` runs the same checks without touching `main`, which is how to try a risky change first. And `tools/deploy.sh` runs `tests/test.js` before it uploads anything.
 
 Coverage is counted per character of code, so an `if` or `?:` branch that never ran counts even when the rest of its line did. Nine lines in `js/app.js` are marked `// untestable: reason` and left out: they are safety nets that cannot be reached without breaking the app on purpose. The coverage report says how many lines it skipped.
 
@@ -137,9 +153,11 @@ SparkBop counts a few things so we can see where learners get stuck. It does not
 
 **Seeing it for yourself.** Add `?counts` to the address and a small box lists every phrase as it is sent. `?counts=off` stops that browser being counted from then on, which is worth doing once on your own computers so your testing does not swell the numbers. `?counts=on` turns it back.
 
-**Where the totals go.** `count.php` runs on a web host with PHP. It keeps the totals in a `count-data/` folder beside it, one file a month, and each file begins with a line that makes the host answer "not found" if anyone asks for it directly. The totals page is `count.php?key=<key>`; add `&days=7`, `&days=all` or `&format=json`. The key is made on the host the first time you deploy, and `tools/deploy.sh` prints the full address at the end of every deploy. Days start at midnight US Central time; change `SB_TIMEZONE` at the top of `count.php` for another zone.
+**Where the totals go.** There are two counters that do the same job, one for each kind of host. `count.php` runs on a web host with PHP. It keeps the totals in a `count-data/` folder beside it, one file a month, and each file begins with a line that makes the host answer "not found" if anyone asks for it directly. The totals page is `count.php?key=<key>`; add `&days=7`, `&days=all` or `&format=json`. The key is made on the host the first time you deploy, and `tools/deploy.sh` prints the full address at the end of every deploy. Days start at midnight US Central time; change `SB_TIMEZONE` at the top of `count.php` for another zone.
 
-On a host without PHP, such as GitHub Pages, the app still sends its phrases and nothing receives them. Everything else works the same, and `?counts` still shows what would have been counted.
+**On Cloudflare** the same job is done by a small Worker, `cloudflare/counts.mjs`, at the same address, so the app does not change. The totals live in a Cloudflare database (D1), one row for each day and phrase, and Cloudflare's request logs are switched off for the Worker so that no time or place is kept for a count. The totals page is the same page, at `count.php?key=<key>`. The key is a secret you choose yourself: in the Cloudflare dashboard open the `sparkbop` Worker, then **Settings → Variables and Secrets → Add**, type **Secret**, name `TOTALS_KEY`, and a value of at least 16 letters and digits (`openssl rand -hex 16` makes a good one). Until that is set, the totals page answers "Not found". The two counters are kept to the same rules by `tests/worker.test.js`.
+
+On a host with neither, such as GitHub Pages, the app still sends its phrases and nothing receives them. Everything else works the same, and `?counts` still shows what would have been counted.
 
 ## Using the code on a real board
 
