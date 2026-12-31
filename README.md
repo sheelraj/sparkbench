@@ -63,10 +63,10 @@ To set it up once, in the Cloudflare dashboard: **Workers & Pages → Create app
 Work goes into `main`. The public site is the `live` branch, and nothing reaches it by accident:
 
 1. A commit lands on `main`. GitHub runs every test, and GitHub Pages publishes `main` as the preview copy to try out.
-2. To release, move `live` up to `main`: `git push origin main:live`. Mark the release with a tag named for the day, such as `release-2026-12-31`.
+2. To release, add an entry to `RELEASES.md` saying what changed for someone using the site, and once GitHub's checks have passed move `live` up to `main`: `git push origin main:live`.
 3. Cloudflare sees `live` change, runs the logic tests and the Cloudflare tests once more as its build step, and publishes only if they pass. A minute or two later it is on the project's `workers.dev` address and on any domain attached to it.
 
-To take a release back, move `live` to the earlier tag, or roll back to the earlier version in the Cloudflare dashboard.
+To take a release back, move `live` to the commit named in the earlier entry of `RELEASES.md`, or roll back to the earlier version in the Cloudflare dashboard.
 
 The public addresses, `sparkbop.com` and `www.sparkbop.com`, are named in `wrangler.jsonc`. Their domain has to be in the same Cloudflare account, with its nameservers pointing at Cloudflare; Cloudflare then makes the DNS records and the certificates itself. To use another domain, change those two lines.
 
@@ -94,6 +94,7 @@ To try the Cloudflare version on your own computer, `npx wrangler dev` serves th
 | `tests/` | Automated tests and the coverage tool (see Tests below) |
 | `count.php` | The anonymous counter and its totals page, for a host that runs PHP (see Counts below) |
 | `tools/deploy.sh`, `deploy.config` | Uploads a branch to the web host |
+| `RELEASES.md` | What is on sparkbop.com: one entry for each release, newest first |
 | `wrangler.jsonc`, `.assetsignore` | What Cloudflare publishes: the site's files, and the Worker below (see Put it live with Cloudflare) |
 | `cloudflare/worker.mjs`, `cloudflare/counts.mjs` | The anonymous counter and its totals page again, as a Cloudflare Worker (see Counts below) |
 | `js/app.js` | The interface: bench, block editor, code view, panels |
